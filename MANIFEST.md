@@ -1,12 +1,12 @@
 # MANIFEST
 
-Actual filesystem bytes and SHA-256, updated 2026-11-28 for the Multi-Provider OSRM contract. Scope: documentation-pack sources, MASTER_GUIDE.md and the Gate 1 closure report. MANIFEST.md is excluded to avoid a self-hash cycle. Regenerate after changing a covered source or its line endings.
+Actual filesystem bytes and SHA-256, updated 2026-11-29 for Phase 6B optimization result persistence. Scope: documentation-pack sources, MASTER_GUIDE.md and the Gate 1 closure report. MANIFEST.md is excluded to avoid a self-hash cycle. Regenerate after changing a covered source or its line endings.
 
 | File | Bytes | SHA-256 |
 |---|---:|---|
 | `AGENTS.md` | 9661 | `1093d454e57dd4b8e65d5127e2db02dee033d62b44915cb95d37feda9781b082` |
 | `CONTRIBUTING.md` | 3374 | `5178a38f18e0a5fab959217819915c56c499e2067243e600a7c6aa91b67177c2` |
-| `MASTER_GUIDE.md` | 440481 | `249ec0dc6bbcd8d4dbad44592a6910560cf274ad8df773eeb66d64eb6d2e2264` |
+| `MASTER_GUIDE.md` | 441934 | `a2fff4d721c5e2d5f813366688d9604699d30442d4da3d7f5d2b5cb069c0930f` |
 | `README.md` | 29950 | `36d6139a50286b6719eed21de80a9ced1424a5d49b7c7faa4177f67365c1125d` |
 | `THIRD_PARTY_NOTICES.md` | 2518 | `a9722a66fbf7e99a3990e6d419f4a4a80d4a55956af256a910bb698a9f284c7d` |
 | `docs/00_START_HERE.md` | 3209 | `750cc6bc2c124e1670463a4a40e490854448f5d9f804da14da491b1353e7f423` |
@@ -17,7 +17,7 @@ Actual filesystem bytes and SHA-256, updated 2026-11-28 for the Multi-Provider O
 | `docs/05_NEXTJS_FOR_PHP_DEVS.md` | 3502 | `14addd62cb19a7964bda86ed1862633ae80c7391587d94613aa61a4467de08a0` |
 | `docs/06_VERCEL_GUIDE.md` | 3055 | `8f651af30bd484a6071d38da0443c4240224c2d4eacee709b5284aba62ba8b3d` |
 | `docs/07_TIDB_GUIDE.md` | 15467 | `42871120db1234f93f4db857d0e19000b9f3c4837611e880250aebd465657d91` |
-| `docs/08_DATABASE_DESIGN.md` | 16337 | `91b00035847985f62bde199c2f5ef4df623fb5cec19d244f03d66a8b62131a6e` |
+| `docs/08_DATABASE_DESIGN.md` | 17790 | `4030ef990bd349894c25cf3250f001fc91edf3ca7aceb11127cb99f03c407c30` |
 | `docs/09_REPO_STRUCTURE.md` | 12863 | `192709504605fe02bbd2fc27fed4cfe64432c796deb512075e940e9ad2484a23` |
 | `docs/10_ENVIRONMENTS_SECRETS.md` | 11353 | `32adad89774bf0926d04c05ca32a675e209e581a4362bc3dc0e661b38acbdb46` |
 | `docs/11_GIT_WORKFLOW.md` | 5479 | `297e2928f0b868a2acd70e05e9669cbf815f2066ad4c0f9a8f7aab6028be22a5` |

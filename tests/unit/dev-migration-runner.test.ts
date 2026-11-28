@@ -64,6 +64,11 @@ const distanceMatricesEntry: LedgerRow = {
   hash: "31acbdb470fc6bc6d6ff92c61427934933f86ce5f0193d1ad7bdc973d694d5ad",
   created_at: 1795617618473,
 };
+const optimizationResultsEntry: LedgerRow = {
+  id: 7,
+  hash: "342832893427f3c857997f17acf9110adff25ff3707f935a25bcb391dc5aec74",
+  created_at: 1795907735482,
+};
 const asRecorded = (row: LedgerRow): LedgerRow => ({
   ...row,
   created_at: String(row.created_at),
@@ -121,6 +126,38 @@ const distanceMatricesWrites = [
   ),
   expect.stringMatching(
     /^CREATE INDEX `distance_matrices_case_id_idx` ON `distance_matrices` \(`benchmark_case_id`,`id`\)/,
+  ),
+  ledgerInsert,
+];
+const optimizationResultsWrites = [
+  expect.stringMatching(
+    /^CREATE TABLE `experiment_route_points`[\s\S]*PRIMARY KEY\(`experiment_run_id`,`route_kind`,`sequence_number`\)/,
+  ),
+  expect.stringMatching(
+    /^CREATE TABLE `experiment_runs`[\s\S]*UNIQUE\(`experiment_id`,`request_id`\)[\s\S]*UNIQUE\(`experiment_id`,`run_number`,`attempt_number`\)[\s\S]*UNIQUE\(`id`,`benchmark_case_id`\)/,
+  ),
+  expect.stringMatching(
+    /^CREATE TABLE `experiments`[\s\S]*UNIQUE\(`request_id`\)[\s\S]*UNIQUE\(`id`,`benchmark_case_id`\)/,
+  ),
+  "CREATE INDEX `experiment_route_points_run_case_idx` ON `experiment_route_points` (`experiment_run_id`,`benchmark_case_id`);",
+  "CREATE INDEX `experiment_route_points_case_node_idx` ON `experiment_route_points` (`benchmark_case_id`,`node_index`);",
+  "CREATE INDEX `experiment_runs_experiment_case_idx` ON `experiment_runs` (`experiment_id`,`benchmark_case_id`);",
+  "CREATE INDEX `experiments_benchmark_case_id_idx` ON `experiments` (`benchmark_case_id`);",
+  "CREATE INDEX `experiments_distance_matrix_id_idx` ON `experiments` (`distance_matrix_id`);",
+  expect.stringMatching(
+    /^ALTER TABLE `experiments` .*FOREIGN KEY \(`benchmark_case_id`\) REFERENCES `benchmark_cases`\(`id`\) ON DELETE restrict ON UPDATE restrict;$/,
+  ),
+  expect.stringMatching(
+    /^ALTER TABLE `experiments` .*FOREIGN KEY \(`distance_matrix_id`\) REFERENCES `distance_matrices`\(`id`\) ON DELETE restrict ON UPDATE restrict;$/,
+  ),
+  expect.stringMatching(
+    /^ALTER TABLE `experiment_runs` .*FOREIGN KEY \(`experiment_id`,`benchmark_case_id`\) REFERENCES `experiments`\(`id`,`benchmark_case_id`\) ON DELETE restrict ON UPDATE restrict;$/,
+  ),
+  expect.stringMatching(
+    /^ALTER TABLE `experiment_route_points` .*FOREIGN KEY \(`experiment_run_id`,`benchmark_case_id`\) REFERENCES `experiment_runs`\(`id`,`benchmark_case_id`\) ON DELETE restrict ON UPDATE restrict;$/,
+  ),
+  expect.stringMatching(
+    /^ALTER TABLE `experiment_route_points` .*FOREIGN KEY \(`benchmark_case_id`,`node_index`\) REFERENCES `benchmark_case_points`\(`case_id`,`node_index`\) ON DELETE restrict ON UPDATE restrict;$/,
   ),
   ledgerInsert,
 ];
@@ -210,7 +247,7 @@ function migrationWrites(connection: FakeConnection) {
   // Drizzle ensures its ledger table exists even when no migration is pending.
   return connection.queries.filter(
     (sql) =>
-      /^(?:CREATE|ALTER|DROP|INSERT)\b/i.test(sql) &&
+      /^(?:CREATE|ALTER|DROP|INSERT|UPDATE|DELETE|TRUNCATE)\b/i.test(sql) &&
       !/^create table if not exists `__drizzle_migrations`/i.test(sql),
   );
 }
@@ -455,13 +492,14 @@ describe("Testing migration runner", () => {
     );
   });
 
-  it("applies pending 0002 through 0005 in order while preserving the historical CRLF ledger row", async () => {
+  it("applies pending 0002 through 0006 in order while preserving the historical CRLF ledger row", async () => {
     expect(await runTestingMigration(testingEnvironment)).toBe(0);
     expect(migrationWrites(connection)).toEqual([
       ...ordersWrites,
       ...dummyOperationsWrites,
       ...benchmarkCasesWrites,
       ...distanceMatricesWrites,
+      ...optimizationResultsWrites,
     ]);
     expect(connection.ledger).toEqual([
       ...testingLedger(),
@@ -469,6 +507,7 @@ describe("Testing migration runner", () => {
       dummyOperationsEntry,
       benchmarkCasesEntry,
       distanceMatricesEntry,
+      optimizationResultsEntry,
     ]);
   });
 
@@ -517,6 +556,7 @@ describe("Production migration runner", () => {
       ...dummyOperationsWrites,
       ...benchmarkCasesWrites,
       ...distanceMatricesWrites,
+      ...optimizationResultsWrites,
     ]);
     expect(connection.ledger).toEqual([
       ...initial,
@@ -525,6 +565,7 @@ describe("Production migration runner", () => {
       dummyOperationsEntry,
       benchmarkCasesEntry,
       distanceMatricesEntry,
+      optimizationResultsEntry,
     ]);
     expect(connection.stream.closed).toBe(true);
   });
@@ -579,13 +620,14 @@ describe("Production migration runner", () => {
 });
 
 describe("installed Drizzle migration parity through the Development runner", () => {
-  it("applies only pending 0002 through 0005 with their DDL, hashes, and journal timestamps in order", async () => {
+  it("applies only pending 0002 through 0006 with their DDL, hashes, and journal timestamps in order", async () => {
     expect(await runDevelopmentMigration(environment)).toBe(0);
     expect(migrationWrites(connection)).toEqual([
       ...ordersWrites,
       ...dummyOperationsWrites,
       ...benchmarkCasesWrites,
       ...distanceMatricesWrites,
+      ...optimizationResultsWrites,
     ]);
     expect(connection.ledger).toEqual([
       ...initialLedger(),
@@ -593,16 +635,18 @@ describe("installed Drizzle migration parity through the Development runner", ()
       dummyOperationsEntry,
       benchmarkCasesEntry,
       distanceMatricesEntry,
+      optimizationResultsEntry,
     ]);
   });
 
-  it("applies only 0003 through 0005 when the ledger already contains 0000 through 0002", async () => {
+  it("applies only 0003 through 0006 when the ledger already contains 0000 through 0002", async () => {
     connection.ledger.push(asRecorded(ordersEntry));
     expect(await runDevelopmentMigration(environment)).toBe(0);
     expect(migrationWrites(connection)).toEqual([
       ...dummyOperationsWrites,
       ...benchmarkCasesWrites,
       ...distanceMatricesWrites,
+      ...optimizationResultsWrites,
     ]);
     expect(connection.ledger).toEqual([
       ...initialLedger(),
@@ -610,10 +654,11 @@ describe("installed Drizzle migration parity through the Development runner", ()
       dummyOperationsEntry,
       benchmarkCasesEntry,
       distanceMatricesEntry,
+      optimizationResultsEntry,
     ]);
   });
 
-  it("applies only 0004 and 0005 when the ledger already contains 0000 through 0003", async () => {
+  it("applies only 0004 through 0006 when the ledger already contains 0000 through 0003", async () => {
     const recorded = [
       asRecorded(ordersEntry),
       asRecorded(dummyOperationsEntry),
@@ -623,16 +668,18 @@ describe("installed Drizzle migration parity through the Development runner", ()
     expect(migrationWrites(connection)).toEqual([
       ...benchmarkCasesWrites,
       ...distanceMatricesWrites,
+      ...optimizationResultsWrites,
     ]);
     expect(connection.ledger).toEqual([
       ...initialLedger(),
       ...recorded,
       benchmarkCasesEntry,
       distanceMatricesEntry,
+      optimizationResultsEntry,
     ]);
   });
 
-  it("applies only 0005 when the ledger already contains 0000 through 0004", async () => {
+  it("applies only 0005 and 0006 when the ledger already contains 0000 through 0004", async () => {
     const recorded = [
       asRecorded(ordersEntry),
       asRecorded(dummyOperationsEntry),
@@ -640,21 +687,43 @@ describe("installed Drizzle migration parity through the Development runner", ()
     ];
     connection.ledger.push(...recorded);
     expect(await runDevelopmentMigration(environment)).toBe(0);
-    expect(migrationWrites(connection)).toEqual(distanceMatricesWrites);
+    expect(migrationWrites(connection)).toEqual([
+      ...distanceMatricesWrites,
+      ...optimizationResultsWrites,
+    ]);
     expect(connection.ledger).toEqual([
       ...initialLedger(),
       ...recorded,
       distanceMatricesEntry,
+      optimizationResultsEntry,
     ]);
   });
 
-  it("does not run migration DDL or insert a ledger row when 0005 is already recorded", async () => {
+  it("applies only 0006 when the ledger already contains 0000 through 0005", async () => {
+    const recorded = [
+      asRecorded(ordersEntry),
+      asRecorded(dummyOperationsEntry),
+      asRecorded(benchmarkCasesEntry),
+      asRecorded(distanceMatricesEntry),
+    ];
+    connection.ledger.push(...recorded);
+    expect(await runDevelopmentMigration(environment)).toBe(0);
+    expect(migrationWrites(connection)).toEqual(optimizationResultsWrites);
+    expect(connection.ledger).toEqual([
+      ...initialLedger(),
+      ...recorded,
+      optimizationResultsEntry,
+    ]);
+  });
+
+  it("does not run migration DDL or insert a ledger row when 0006 is already recorded", async () => {
     const recorded = [
       ...initialLedger(),
       asRecorded(ordersEntry),
       asRecorded(dummyOperationsEntry),
       asRecorded(benchmarkCasesEntry),
       asRecorded(distanceMatricesEntry),
+      asRecorded(optimizationResultsEntry),
     ];
     connection.ledger.push(...recorded.slice(2));
     expect(await runDevelopmentMigration(environment)).toBe(0);
@@ -709,6 +778,17 @@ describe("installed Drizzle migration parity through the Development runner", ()
       entry: distanceMatricesEntry,
       writes: distanceMatricesWrites,
     },
+    {
+      migration: "0006",
+      recorded: [
+        asRecorded(ordersEntry),
+        asRecorded(dummyOperationsEntry),
+        asRecorded(benchmarkCasesEntry),
+        asRecorded(distanceMatricesEntry),
+      ],
+      entry: optimizationResultsEntry,
+      writes: optimizationResultsWrites,
+    },
   ])(
     "stops after a lost $migration ledger acknowledgement without mutation retry",
     async ({ recorded, entry, writes }) => {
@@ -737,12 +817,14 @@ describe("installed Drizzle migration parity through the Development runner", ()
       dummyOperationsEntry,
       benchmarkCasesEntry,
       distanceMatricesEntry,
+      optimizationResultsEntry,
     ]);
     expect(migrationWrites(connection)).toEqual([
       ...ordersWrites,
       ...dummyOperationsWrites,
       ...benchmarkCasesWrites,
       ...distanceMatricesWrites,
+      ...optimizationResultsWrites,
     ]);
     expect(connection.connection.stream.closed).toBe(true);
     expect(info).not.toHaveBeenCalled();

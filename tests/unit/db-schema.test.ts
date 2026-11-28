@@ -22,6 +22,9 @@ it("imports the schema without DB configuration or network", async () => {
       "depots",
       "distanceMatrices",
       "dummyOrderOperations",
+      "experimentRoutePoints",
+      "experimentRuns",
+      "experiments",
       "orders",
       "scenarios",
     ]);
@@ -98,6 +101,156 @@ it("scopes frozen distance matrices to a Benchmark Case with a restrictive forei
   expect(distanceMatrices.generatedAt.getSQLType()).toBe("datetime(3)");
   expect(distanceMatrices.matrix.getSQLType()).toBe("json");
 });
+
+it("ties each experiment to its frozen Benchmark Case and Distance Matrix", async () => {
+  const { experiments } = await import("@/db/schema");
+  expect(experiments).toBeDefined();
+  const table = getTableConfig(experiments);
+
+  expect(foreignKeyTargets(table)).toEqual([
+    {
+      columns: ["benchmark_case_id"],
+      target: "benchmark_cases",
+      targetColumns: ["id"],
+      onDelete: "restrict",
+      onUpdate: "restrict",
+    },
+    {
+      columns: ["distance_matrix_id"],
+      target: "distance_matrices",
+      targetColumns: ["id"],
+      onDelete: "restrict",
+      onUpdate: "restrict",
+    },
+  ]);
+  expect(keyColumns(table, true)).toEqual([
+    ["request_id"],
+    ["id", "benchmark_case_id"],
+  ]);
+  expect(keyColumns(table, false)).toEqual([
+    ["benchmark_case_id"],
+    ["distance_matrix_id"],
+  ]);
+  expect(experiments.id.getSQLType()).toBe("bigint");
+  expect(experiments.createdAt.getSQLType()).toBe("datetime(3)");
+  expect(experiments.algorithm.enumValues).toEqual(["NN_2OPT"]);
+});
+
+it("gives attempts independent replay and run identities scoped to the experiment", async () => {
+  const { experimentRuns } = await import("@/db/schema");
+  expect(experimentRuns).toBeDefined();
+  const table = getTableConfig(experimentRuns);
+
+  expect(keyColumns(table, true)).toEqual([
+    ["experiment_id", "request_id"],
+    ["experiment_id", "run_number", "attempt_number"],
+    ["id", "benchmark_case_id"],
+  ]);
+  expect(keyColumns(table, false)).toEqual([
+    ["experiment_id", "benchmark_case_id"],
+  ]);
+  expect(foreignKeyTargets(table)).toEqual([
+    {
+      columns: ["experiment_id", "benchmark_case_id"],
+      target: "experiments",
+      targetColumns: ["id", "benchmark_case_id"],
+      onDelete: "restrict",
+      onUpdate: "restrict",
+    },
+  ]);
+});
+
+it("represents failed attempts without synthetic metrics and preserves fractional success metrics", async () => {
+  const { experimentRuns: runs } = await import("@/db/schema");
+  expect(runs).toBeDefined();
+  const measurementColumns = [
+    runs.baselineDistanceM,
+    runs.hybridDistanceM,
+    runs.distanceSavedM,
+    runs.improvementPercentage,
+    runs.executionTimeMs,
+  ];
+  const diagnosticColumns = [
+    runs.customerCount,
+    runs.visitedCustomerCount,
+    runs.routeValid,
+    runs.twoOptPasses,
+    runs.acceptedImprovements,
+    runs.failureCode,
+  ];
+
+  expect(runs.status.enumValues).toEqual(["succeeded", "failed"]);
+  expect(runs.timingKind.enumValues).toEqual(["operational-demo"]);
+  for (const column of measurementColumns) {
+    expect(column.getSQLType()).toBe("double");
+  }
+  for (const column of [...measurementColumns, ...diagnosticColumns]) {
+    expect(column).toMatchObject({ notNull: false, hasDefault: false });
+  }
+});
+
+it("scopes ordered route points to the run and its frozen case while allowing a repeated depot", async () => {
+  const { experimentRoutePoints } = await import("@/db/schema");
+  expect(experimentRoutePoints).toBeDefined();
+  const table = getTableConfig(experimentRoutePoints);
+
+  expect(
+    table.primaryKeys.map(({ columns }) => columns.map(({ name }) => name)),
+  ).toEqual([["experiment_run_id", "route_kind", "sequence_number"]]);
+  expect(experimentRoutePoints.routeKind.enumValues).toEqual([
+    "baseline",
+    "hybrid",
+  ]);
+  expect(keyColumns(table, true)).toEqual([]);
+  expect(keyColumns(table, false)).toEqual([
+    ["experiment_run_id", "benchmark_case_id"],
+    ["benchmark_case_id", "node_index"],
+  ]);
+  expect(foreignKeyTargets(table)).toEqual([
+    {
+      columns: ["experiment_run_id", "benchmark_case_id"],
+      target: "experiment_runs",
+      targetColumns: ["id", "benchmark_case_id"],
+      onDelete: "restrict",
+      onUpdate: "restrict",
+    },
+    {
+      columns: ["benchmark_case_id", "node_index"],
+      target: "benchmark_case_points",
+      targetColumns: ["case_id", "node_index"],
+      onDelete: "restrict",
+      onUpdate: "restrict",
+    },
+  ]);
+  expect(experimentRoutePoints.distanceFromPreviousM.getSQLType()).toBe(
+    "double",
+  );
+  expect(experimentRoutePoints.distanceFromPreviousM.notNull).toBe(false);
+});
+
+function foreignKeyTargets({ foreignKeys }: ReturnType<typeof getTableConfig>) {
+  return foreignKeys.map((key) => {
+    const { columns, foreignColumns, foreignTable } = key.reference();
+    return {
+      columns: columns.map(({ name }) => name),
+      target: getTableName(foreignTable),
+      targetColumns: foreignColumns.map(({ name }) => name),
+      onDelete: key.onDelete,
+      onUpdate: key.onUpdate,
+    };
+  });
+}
+
+function keyColumns(
+  { indexes }: ReturnType<typeof getTableConfig>,
+  unique: boolean,
+) {
+  return indexes
+    .filter(({ config }) => config.unique === unique)
+    .map(({ config }) =>
+      config.columns.map((column) => ("name" in column ? column.name : null)),
+    );
+}
 
 it("uses a real RESTRICT relationship so deleting a Depot cannot cascade through Scenarios", async () => {
   const { scenarios, depots } = await import("@/db/schema");

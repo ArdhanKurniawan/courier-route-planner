@@ -4,10 +4,12 @@ import {
   customType,
   datetime,
   double,
+  foreignKey,
   index,
   int,
   json,
   mysqlTable,
+  primaryKey,
   text,
   uniqueIndex,
   varchar,
@@ -226,5 +228,147 @@ export const distanceMatrices = mysqlTable(
       table.requestId,
     ),
     index("distance_matrices_case_id_idx").on(table.benchmarkCaseId, table.id),
+  ],
+);
+
+export const experiments = mysqlTable(
+  "experiments",
+  {
+    id: bigint("id", { mode: "bigint" }).autoincrement().primaryKey(),
+    requestId: varchar("request_id", { length: 36 }).notNull(),
+    benchmarkCaseId: bigint("benchmark_case_id", { mode: "bigint" })
+      .notNull()
+      .references(() => benchmarkCases.id, {
+        onDelete: "restrict",
+        onUpdate: "restrict",
+      }),
+    distanceMatrixId: bigint("distance_matrix_id", { mode: "bigint" })
+      .notNull()
+      .references(() => distanceMatrices.id, {
+        onDelete: "restrict",
+        onUpdate: "restrict",
+      }),
+    inputHash: varchar("input_hash", { length: 64 }).notNull(),
+    matrixHash: varchar("matrix_hash", { length: 64 }).notNull(),
+    algorithm: varchar("algorithm", {
+      length: 16,
+      enum: ["NN_2OPT"],
+    }).notNull(),
+    algorithmVersion: varchar("algorithm_version", { length: 64 }).notNull(),
+    createdAt: datetime("created_at", { mode: "string", fsp: 3 }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("experiments_request_id_unique").on(table.requestId),
+    uniqueIndex("experiments_id_case_unique").on(
+      table.id,
+      table.benchmarkCaseId,
+    ),
+    index("experiments_benchmark_case_id_idx").on(table.benchmarkCaseId),
+    index("experiments_distance_matrix_id_idx").on(table.distanceMatrixId),
+  ],
+);
+
+export const experimentRuns = mysqlTable(
+  "experiment_runs",
+  {
+    id: bigint("id", { mode: "bigint" }).autoincrement().primaryKey(),
+    experimentId: bigint("experiment_id", { mode: "bigint" }).notNull(),
+    benchmarkCaseId: bigint("benchmark_case_id", { mode: "bigint" }).notNull(),
+    requestId: varchar("request_id", { length: 36 }).notNull(),
+    runNumber: int("run_number").notNull(),
+    attemptNumber: int("attempt_number").notNull(),
+    status: varchar("status", {
+      length: 16,
+      enum: ["succeeded", "failed"],
+    }).notNull(),
+    timingKind: varchar("timing_kind", {
+      length: 32,
+      enum: ["operational-demo"],
+    }).notNull(),
+    baselineDistanceM: double("baseline_distance_m"),
+    hybridDistanceM: double("hybrid_distance_m"),
+    distanceSavedM: double("distance_saved_m"),
+    improvementPercentage: double("improvement_percentage"),
+    executionTimeMs: double("execution_time_ms"),
+    customerCount: int("customer_count"),
+    visitedCustomerCount: int("visited_customer_count"),
+    routeValid: boolean("route_valid"),
+    twoOptPasses: int("two_opt_passes"),
+    acceptedImprovements: int("accepted_improvements"),
+    failureCode: varchar("failure_code", { length: 64 }),
+    startedAt: datetime("started_at", { mode: "string", fsp: 3 }).notNull(),
+    completedAt: datetime("completed_at", { mode: "string", fsp: 3 }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("experiment_runs_experiment_request_unique").on(
+      table.experimentId,
+      table.requestId,
+    ),
+    uniqueIndex("experiment_runs_attempt_unique").on(
+      table.experimentId,
+      table.runNumber,
+      table.attemptNumber,
+    ),
+    uniqueIndex("experiment_runs_id_case_unique").on(
+      table.id,
+      table.benchmarkCaseId,
+    ),
+    index("experiment_runs_experiment_case_idx").on(
+      table.experimentId,
+      table.benchmarkCaseId,
+    ),
+    foreignKey({
+      name: "experiment_runs_experiment_case_fk",
+      columns: [table.experimentId, table.benchmarkCaseId],
+      foreignColumns: [experiments.id, experiments.benchmarkCaseId],
+    })
+      .onDelete("restrict")
+      .onUpdate("restrict"),
+  ],
+);
+
+export const experimentRoutePoints = mysqlTable(
+  "experiment_route_points",
+  {
+    experimentRunId: bigint("experiment_run_id", { mode: "bigint" }).notNull(),
+    benchmarkCaseId: bigint("benchmark_case_id", { mode: "bigint" }).notNull(),
+    routeKind: varchar("route_kind", {
+      length: 16,
+      enum: ["baseline", "hybrid"],
+    }).notNull(),
+    sequenceNumber: int("sequence_number").notNull(),
+    nodeIndex: int("node_index").notNull(),
+    distanceFromPreviousM: double("distance_from_previous_m"),
+  },
+  (table) => [
+    primaryKey({
+      name: "experiment_route_points_sequence_pk",
+      columns: [table.experimentRunId, table.routeKind, table.sequenceNumber],
+    }),
+    index("experiment_route_points_run_case_idx").on(
+      table.experimentRunId,
+      table.benchmarkCaseId,
+    ),
+    index("experiment_route_points_case_node_idx").on(
+      table.benchmarkCaseId,
+      table.nodeIndex,
+    ),
+    foreignKey({
+      name: "experiment_route_points_run_case_fk",
+      columns: [table.experimentRunId, table.benchmarkCaseId],
+      foreignColumns: [experimentRuns.id, experimentRuns.benchmarkCaseId],
+    })
+      .onDelete("restrict")
+      .onUpdate("restrict"),
+    foreignKey({
+      name: "experiment_route_points_case_node_fk",
+      columns: [table.benchmarkCaseId, table.nodeIndex],
+      foreignColumns: [
+        benchmarkCasePoints.caseId,
+        benchmarkCasePoints.nodeIndex,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("restrict"),
   ],
 );
