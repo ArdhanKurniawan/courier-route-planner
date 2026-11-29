@@ -139,6 +139,18 @@ Ketika adapter direview, impor memerlukan input file eksplisit dan pemulihan mem
 rtk proxy node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-transform-types scripts/import-formal-benchmark.mjs validate --input "<hasil-privat.jsonl>"
 ```
 
+### Pilot JustRouting dan urutan acceptance
+
+Izin provider bertanggal 28 November 2026 mencakup penyimpanan permanen untuk reproducibility akademik nonkomersial serta publikasi hasil turunan dan data matriks terpilih. Atribusi provider tetap dicantumkan pada keluaran akademik yang relevan. Status persetujuan rancangan akademik dan acceptance teknis tetap pending. [Bukti izin dan rencana pilot](34_OSRM_DISTANCE_CONTRACT.md#21-izin-akademik-just-routing-dan-rencana-pilot-11-titik)
+
+1. Setelah probe kontrak dan approval aktivasi Testing, buat satu matrix jalan **11 × 11** dalam Research Mode terkunci ke Just Routing. Verifikasi snapshot lewat readback berdasarkan Case, UUID, dan hash. Pakai dataset berlabel pilot terpisah dari evaluasi.
+2. Dengan approval terpisah, gunakan Case/Matrix genuine pada `/optimization` untuk Operational Live Result Persistence Acceptance. Periksa recovery experiment/attempt, hasil, dan rute yang direkomputasi dari matriks yang sama. Simpan timing dengan label `operational-demo`.
+3. Siapkan bundle JSON privat dari detail Benchmark Case dan Distance Matrix tepercaya. Jalankan `run-formal-benchmark.mjs` di Node.js lokal dengan dataset `role: "pilot"` dan repetisi acceptance minimal yang mendapat approval. Usulan satu repetisi, tanpa warm-up, hanya untuk membuktikan alur. Simpan artefak JSONL asli dan jalankan validasi preliminary. Catat lingkungan dan provenance aktual.
+4. Setelah approval live storage acceptance, gunakan jalur operator Testing terisolasi untuk artefak valid dan source refs tepercaya melalui service/repository. Verifikasi byte/digest, replay, konflik, dan readback independen. Aktivasi operator CLI reguler dan web history menunggu bukti ini serta approval tersendiri. Save History tetap nonaktif.
+5. Uji ukuran kapasitas penyimpanan secara bertahap dengan data nonriset dan anggaran terpisah, termasuk 128 KiB + 1 dan mendekati 12 MiB. Matriks 11 × 11 hanya mencakup satu pilot kecil. Uji teknis 26 × 26 dan 51 × 51 mengikuti approval masing-masing sebelum evaluasi akademik.
+
+Simpan timing `operational-demo`, timing acceptance pilot, dan hasil evaluasi sebagai kelompok terpisah. Lingkungan yang dicatat runner adalah metadata observasi. Waktu komputasi evaluasi tetap diukur pada lingkungan terkontrol di luar Vercel.
+
 ## 11. Scientific reporting and historical protocol
 
 Klaim empiris mengikuti evidence, seperti perbaikan yang benar-benar diamati pada satu ukuran dataset. Research gap, RQ, jumlah dataset, repetisi, warm-up, dan metode statistik memerlukan validasi akademik sebelum evaluasi formal.

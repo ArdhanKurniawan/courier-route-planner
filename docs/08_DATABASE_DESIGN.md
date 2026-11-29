@@ -283,7 +283,9 @@ Dev/testing boleh reset. Production research history jangan dihapus tanpa backup
 
 ## 16. Proposal persistence eksperimen formal Phase 6E.2
 
-**Status Phase 6E.3B: PREPARED, NOT APPLIED.** Kontrak `formal-benchmark-record/v1`, codec byte, dan [repository fisik](../src/db/repositories/formal-experiment-repository.ts) tersedia untuk pengujian offline. Migration `0006` tetap menyimpan eksperimen `operational-demo`. Apply `0007` dan acceptance fisik memerlukan persetujuan Testing terpisah.
+Phase 6E.3B menyiapkan migration `0007` dan memverifikasi kontrak `formal-benchmark-record/v1`, codec byte, serta [repository fisik](../src/db/repositories/formal-experiment-repository.ts) secara offline. Migration `0006` tetap menyimpan eksperimen `operational-demo`.
+
+**Status Testing 29 November 2026: migration `0007` SUCCESS + VERIFIED.** Ketiga tabel diverifikasi kosong. TiDB juga membuat indeks pendukung implisit `formal_datasets_case_fk` dan `formal_datasets_matrix_fk`. Pertahankan keduanya dan sertakan dalam evaluasi storage/RU. Acceptance penyimpanan fisik tetap **NOT VERIFIED**. [Bukti apply dan readback](14_TESTING_QA.md#33-phase-6e3c-migration-0007-testing)
 
 | Tabel dalam migration 0007 | Kolom, key, dan kebutuhan baca |
 |---|---|
