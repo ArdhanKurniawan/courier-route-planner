@@ -48,6 +48,7 @@ describe("route planner navigation", () => {
     expect(hrefs).not.toContain("/dummy-generator");
     expect(hrefs).not.toContain("/benchmark-cases");
     expect(hrefs).not.toContain("/optimization");
+    expect(hrefs).not.toContain("/experiments");
     expect([...hrefs].sort()).toEqual(
       domainRoutes
         .filter(
@@ -60,6 +61,7 @@ describe("route planner navigation", () => {
               "/dummy-generator",
               "/benchmark-cases",
               "/optimization",
+              "/experiments",
             ].includes(href),
         )
         .sort(),

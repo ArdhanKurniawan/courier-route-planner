@@ -117,6 +117,18 @@ JSONL `formal-benchmark-record/v1` berisi `batch` dengan jadwal, provenance dan 
 
 Schema `0006` dan histori aplikasi menyimpan timing `operational-demo`. Phase 6E.2 perlu meninjau kontrak append-only untuk batch formal, lingkungan, role, urutan attempt dan outcome parsial sebelum mengimpor hasil atau menampilkannya di histori. Live Result Persistence/OSRM acceptance dan evaluasi akademik masih pending. Bukti dari fixture sintetis hanya berlaku untuk verifikasi offline.
 
+### Impor eksperimen formal Phase 6E.2
+
+Import membaca `formal-benchmark-record/v1` dan plan `formal-benchmark-plan/v1`. File harus berupa JSONL UTF-8 valid. Batas teknis meliputi 12 MiB per artefak, 5 MiB untuk header, 8 KiB per baris berikutnya, 4.002 record, dan kedalaman JSON 12. Parser membatasi 600.000 nilai JSON pada header dan 1.024 per baris lainnya, serta menolak duplicate keys sebelum decoding objek. Batas header memperhitungkan maksimum 64 dataset dan bukti zero-pair dari matriks 51 titik. Batas record mengikuti maksimal 2.000 slot, masing-masing dengan record pembuka dan outcome. Jadwal, peran, urutan dan counter dihitung ulang.
+
+`complete` berarti summary konsisten dan semua slot memiliki outcome, termasuk outcome gagal. `interrupted` memakai summary interupsi yang sah. Prefix tanpa summary berstatus `partial`. Parser mempertahankan record lengkap. `attempt-start` tanpa outcome ditandai `unknown`, sedangkan slot tanpa record mulai ditampilkan sebagai belum tercatat dimulai. Hanya baris terakhir tanpa newline yang masih merupakan prefix JSON valid boleh diperlakukan sebagai tail terpotong. Panjang byte tail dicatat dan byte aslinya ikut digest. Encoding invalid, record rusak, dan baris interior terpotong ditolak. Pencatatan berurutan dan digest membuktikan konsistensi artefak yang diterima. Durabilitas penulisan asli tetap bergantung pada mesin yang menghasilkan file.
+
+Admin bisa memilih file di `/experiments`, lalu menjalankan **Validasi file** untuk melihat preview awal, status batch, metadata lingkungan, hitungan per role dan attempt. File tidak diunggah. Penyimpanan dan histori persisten menunggu repository fisik. Histori operasional tetap ada di alur Run Optimization. Jika sebuah file gagal diverifikasi, pilih kembali artefak asli dan periksa pesan error. Konfirmasi konflik impor nanti memerlukan storage yang bisa dibaca.
+
+Service server-side memakai port baca repository snapshot. Service membuktikan kepemilikan dan hash snapshot, kesesuaian provider/profil/opsi, provenance yang tercatat, serta closed tours dan biaya berarah. Rute NN diperiksa terhadap aturan greedy dan tie-break. Perbaikan, batas diagnostik, dan konsistensi antar attempt diperiksa tanpa menjalankan ulang solver. Metadata mesin, status Git, kondisi operator dan waktu komputasi merupakan laporan runner. Jam dinding tidak membuktikan ketepatan timer. Digest SHA-256 mengikat byte artefak yang diterima, termasuk tail. Keaslian sumber dan penerimaan ilmiah memerlukan bukti tersendiri.
+
+Repository port mendefinisikan append yang atomik dan recovery read-only. Replay artefak identik mengembalikan histori yang sama. Perubahan byte untuk `(batchId, environmentRef)` yang sama menghasilkan konflik, termasuk perluasan prefix parsial. Seluruh outcome tetap disimpan. Tahap ini diuji memakai repository mock. [Proposal schema dan transaksi](08_DATABASE_DESIGN.md#16-proposal-persistence-eksperimen-formal-phase-6e2)
+
 ## 11. Scientific reporting and historical protocol
 
 Klaim empiris mengikuti evidence, seperti perbaikan yang benar-benar diamati pada satu ukuran dataset. Research gap, RQ, jumlah dataset, repetisi, warm-up, dan metode statistik memerlukan validasi akademik sebelum evaluasi formal.

@@ -280,3 +280,19 @@ Dev/testing boleh reset. Production research history jangan dihapus tanpa backup
 ## 15. Optional future consideration
 
 `benchmark_batches` boleh dievaluasi nanti untuk pengelompokan eksperimen. Bukan schema wajib yang telah disetujui dan tidak menggantikan scenario/case/matrix/experiment boundaries. Tidak ada actual migration pada task documentation sync.
+
+## 16. Proposal persistence eksperimen formal Phase 6E.2
+
+**Status PROPOSED.** Kontrak `formal-benchmark-record/v1` dan repository port tersedia offline. Migration `0006` tetap menyimpan eksperimen `operational-demo`. Implementasi fisik memerlukan approval schema, validasi kapasitas TiDB, dan uji acceptance terpisah.
+
+| Tabel yang diusulkan | Kolom, key, dan kebutuhan baca |
+|---|---|
+| `formal_experiment_batches` | `id BIGINT` PK, `batch_id VARCHAR(64)` dan `environment_ref CHAR(36)` dengan `UNIQUE(batch_id, environment_ref)` berkolasi biner, `artifact_sha256 CHAR(64)`, `record_version VARCHAR(64)`, `artifact_byte_count INT`, `chunk_count INT`, `status VARCHAR(16)`, `observed_record_count INT`, `tail_byte_count INT`, timestamp runner `started_at` / `completed_at` (nullable), `imported_at DATETIME(3)`, serta `summary_json` sebagai proyeksi hitungan. Histori memuat 25 batch terakhir dan kelak dapat memakai cursor `id`. Detail atau recovery mencari eksekusi berdasarkan unique key. |
+| `formal_experiment_batch_datasets` | `batch_pk BIGINT`, `dataset_ordinal SMALLINT`, `dataset_id VARCHAR(64)` biner, `role VARCHAR(16)`, `benchmark_case_id BIGINT`, `distance_matrix_id BIGINT`, `input_hash CHAR(64)`, `matrix_hash CHAR(64)`. PK `(batch_pk, dataset_ordinal)`, `UNIQUE(batch_pk, dataset_id)`. FK `RESTRICT` ke batch, Benchmark Case, dan Distance Matrix. Indeks child mendukung FK Case/Matrix. Service memeriksa kepemilikan matriks dalam case saat append dan readback karena kedua FK berdiri sendiri. |
+| `formal_experiment_artifact_chunks` | `batch_pk BIGINT`, `chunk_ordinal SMALLINT`, `payload MEDIUMBLOB` maksimum aplikasi 128 KiB per chunk. PK `(batch_pk, chunk_ordinal)` dan FK `RESTRICT` ke batch. Baca menurut ordinal untuk merekonstruksi byte asli JSONL, termasuk tail parsial. |
+
+Satu artefak dibatasi 12 MiB atau maksimal 96 chunk. Pembagian menghindari asumsi bahwa satu row atau request dapat menampung seluruh artefak. Record detail, provenance, plan, metadata mesin, urutan attempt dan hasil parsial berasal dari byte asli. Detail memverifikasi urutan chunk, ukuran, digest dan proyeksi sebelum membangun read model. Proyeksi kecil membuat daftar batch tetap ringan. Tabel terpisah untuk setiap attempt atau node rute belum diperlukan untuk pola baca histori ini.
+
+Publikasikan header, dataset references, dan chunk dalam satu transaksi pada sesi TiDB yang sama. Batasi ukuran tiap statement serta ukur total transaksi dan overhead transport driver yang benar-benar digunakan sebelum persetujuan. Uji pembacaan kembali konten maksimum dan integritas digest. Unique execution key menentukan pemenang saat impor paralel. Replay byte identik mengembalikan batch tersimpan. Digest berbeda untuk eksekusi yang sama menghasilkan konflik, termasuk ketika artefak lengkap menyusul prefix yang sudah disimpan. Label batch dapat dipakai kembali dengan `environment_ref` baru. Hasil commit atau rollback ambigu perlu readback berdasarkan key dan digest. Outcome tetap belum pasti jika readback tidak mengonfirmasi baris; repository tidak boleh mencoba append otomatis.
+
+Langkah berikutnya mencakup review proposal, uji batas transaksi/round-trip byte dan idempotensi pada driver, lalu persetujuan terpisah untuk migration additive dan repository fisik. Jalur upload memerlukan batas payload yang kompatibel dengan provider deployment atau operator import di lingkungan terkendali. Hanya setelah itu pertimbangkan aktivasi import admin dan histori. [Kontrak import dan batas preview](15_RESEARCH_BENCHMARK_PROTOCOL.md#impor-eksperimen-formal-phase-6e2)
