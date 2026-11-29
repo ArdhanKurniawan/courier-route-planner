@@ -181,6 +181,8 @@ Pilot yang disetujui sebaiknya memakai fixture sintetis dan satu provider terkun
 
 ## 21. Izin akademik Just Routing dan rencana pilot 11 titik
 
+Bagian ini menyimpan rencana sebelum probe. Lihat [hasil probe dan syarat aktivasi mutakhir](#22-bukti-probe-justrouting-dan-aktivasi-testing) untuk status terbaru.
+
 ### Bukti izin 28 November 2026
 
 Owner menyampaikan ringkasan respons JustRouting untuk **Just Routing Free API for Undergraduate Academic Research**. Menurut korespondensi tersebut, ukuran **11 × 11, 26 × 26, dan 51 × 51** didukung dalam Free Plan dengan batas **100 × 100**. Penyimpanan permanen matriks untuk riset akademik nonkomersial dan reproducibility diizinkan. Hasil turunan dan data matriks terpilih dapat dipublikasikan dalam laporan atau publikasi akademik. Provider menyatakan koordinat yang dikirim tidak dicatat atau disimpan. Provider mengatur reset kuota pukul **00.00 UTC / 07.00 WIB**. Institusi pendidikan, organisasi nonprofit, atau proyek open source yang memenuhi syarat dapat meminta tambahan kuota. Status tambahan kuota **belum diberikan**. Email dan screenshot asli disimpan secara privat oleh owner.
@@ -225,3 +227,50 @@ Probe lulus membuka review aktivasi terpisah. Gunakan satu deployment Testing Pr
 5. Catat scope, SHA deployment, case/matrix ID, UUID, hash, ukuran, status, ringkasan snapping/zero pair, kuota, dan waktu UTC dalam receipt privat tanpa key, URL request berkoordinat, atau payload pelanggan. Satu pilot meminta **1 Table / 121 sel**. Jika probe terpisah turut disetujui, jumlah gabungan maksimal **2 Table / 242 sel**. Probes operator di luar aplikasi tetap memakai kuota provider. Redis aplikasi tetap memakai **100 request per 24 jam bergulir dan 5/detik**, dengan binding atomik Case/UUID dan reservasi sebelum dispatch. Reservasi dapat tetap terpakai pada timeout atau hasil ambigu. Verifikasi sisa kuota akun sebelum masing-masing approval dan hormati `Retry-After`.
 
 Status kesiapan teknis **PARTIAL**. Probe, aktivasi, dan pilot memerlukan approval masing-masing. [Tahap setelah readback](15_RESEARCH_BENCHMARK_PROTOCOL.md#pilot-justrouting-dan-urutan-acceptance)
+
+## 22. Bukti probe JustRouting dan aktivasi Testing
+
+### Hasil 29 November 2026
+
+**PROBE ADAPTER PASS** menurut fragmen receipt dari owner. Owner mengonfirmasi akun Free Plan aktif, 100 request tersisa sebelum probe, dan persetujuan 11 titik jalan non-sensitif di Semarang. Percobaan awal saat PowerShell 7 belum tersedia berhenti sebelum launcher berjalan. Setelah PowerShell 7 dipasang, owner menjalankan launcher satu-dispatch yang telah diuji offline. Respons genuine diterima adapter dan validator domain dalam memori.
+
+| Bukti yang terlihat | Hasil |
+|---|---|
+| Provider dan kontrak | `just-routing`, `https://api.justrouting.tech/`, `driving`, `annotations=distance`, `generateHints=false`, radius **20 m**, biaya berarah dalam meter |
+| Nilai dan kualitas | 0 unreachable, 0 invalid, 0 zero off-diagonal, `comparisonEligible=true`, 42 pasangan tak simetris, jarak 0–3.109,6 m |
+| Snapping | Diterima, 11 source dan 11 destination. Jarak snap 0–0,1105906518 m |
+| Provenance | `generatedAt=2026-11-29T13:41:00.087Z`, `dataVersion=null`. Waktu ini menandai pembuatan snapshot di memori. |
+| Hash input nonpersisten | `048ce4156178f3d537640f35dfb089ec2c88cd4c33b5fca59e82c22e67a255ab` |
+| Hash matriks nonpersisten | `f886300ce0b647c731ff04c59f2c0d6b0af194f265c25832cd059137b3e68305` |
+
+**Receipt belum lengkap.** Field `requests`, `httpStatus`, `osrmCode`, `dimensions`, `finiteCells`, `zeroDiagonal`, `startUtc`, `endUtc`, `networkElapsedMs`, dan kuota dashboard sesudah probe **NOT AVAILABLE** sebagai field yang utuh. Harness hanya mengeluarkan PASS setelah assertion satu dispatch dan `Ok`, validasi matriks penuh menurut 11 node yang disetujui, diagonal nol, snap, serta verifikasi ulang hash. Kontrak kode menguatkan PASS. Angka dan status receipt yang terpotong tetap dicatat sebagai belum tersedia. Rekonsiliasi hanya memakai receipt asli yang masih ada, tanpa menjalankan probe lagi atau mengestimasi penagihan provider.
+
+Hasil ini membuktikan kompatibilitas pada input 11 titik, profile dan radius yang diuji. Performa 26/51 titik, kapasitas aktual akun, dan metode evaluasi akademik tetap menunggu bukti terpisah. Dua hash di atas untuk artefak probe di memori. Pilot aplikasi harus membentuk snapshot lewat jalur resmi dari Benchmark Case beku yang disetujui.
+
+### Gate sebelum approval aktivasi
+
+**PARTIAL.** Untuk mengajukan aktivasi, lakukan preflight read-only Vercel setelah approval terpisah. Verifikasi project dan repository Git yang terhubung, branch `testing`, deployment ID/commit dan Preview target, daftar URL serta alias, scope variabel menurut nama, metadata platform, guard Origin dan Redis Testing, serta kemampuan Deployment Protection dan WAF pada plan dan izin operator untuk menutup deployment pilot. Gunakan metadata Testing Preview saja dan jangan ambil nilai secret. Owner mengonfirmasi kembali sisa kuota dan radius pilot serta memilih satu admin operator. Siapkan cara menutup seluruh URL pilot sebelum menyetujui aktivasi.
+
+| Variabel untuk Preview branch `testing` | Usulan sesudah approval |
+|---|---|
+| `DISTANCE_MATRIX_GENERATION` | `1` hanya selama jendela pilot |
+| `DISTANCE_MATRIX_JUST_ROUTING_VERIFIED` | `1` untuk kontrak 11 titik yang telah diterima dan akun pilot yang dikonfirmasi |
+| `DISTANCE_MATRIX_JUST_ROUTING_MAX_POINTS` | `11` |
+| `DISTANCE_MATRIX_OSRM_SNAP_RADIUS_M` | `20` diusulkan untuk pilot ini, setelah review titik beku dan approval radius |
+| `DISTANCE_MATRIX_JUST_ROUTING_API_KEY` | Owner menambah secret server-side secara privat. Prioritaskan key pilot terpisah yang dapat dicabut bila akun mendukung. |
+| `DISTANCE_MATRIX_OSRM_PLUS_VERIFIED` | `0` atau unset |
+
+`getMatrixProviderConfigs` juga memerlukan `APP_ENV=testing`, `NODE_ENV=production`, `VERCEL=1`, `VERCEL_ENV=preview`, `VERCEL_TARGET_ENV=preview`, dan `VERCEL_GIT_COMMIT_REF=testing`. Gunakan metadata deployment bawaan. Pertahankan `AUTH_ORIGIN`, Redis Testing bersama, binding Research Provider Lock, dan Route geometry nonaktif. Field software version/extract tetap unset sampai ada bukti. [Guard konfigurasi](../src/config/distance-matrix-osrm.ts) · [Metadata sistem Vercel](https://vercel.com/docs/environment-variables/system-environment-variables)
+
+### Prosedur dashboard setelah approval
+
+1. Sebelum menyalakan flag, verifikasi mekanisme yang dapat memblokir dispatch dari deployment pilot setelah jendela berakhir. Kandidatnya WAF **Deny** dengan kondisi **Hostname** yang persis cocok dengan URL immutable dan semua alias yang masih menunjuk deployment pilot, atau kontrol deployment yang setara. Verifikasi dukungan plan, izin, cakupan Preview, urutan rule, bypass, dan bahwa host lain di luar scope tidak terdampak. Proteksi login saja tidak membuktikan penutupan bagi admin yang masih berizin. Bila jalur penutupan yang efektif belum terbukti, aktivasi **BLOCKED**. [Kondisi WAF](https://vercel.com/docs/vercel-firewall/vercel-waf/rule-configuration) · [Aksi Deny](https://vercel.com/docs/vercel-firewall/vercel-waf/custom-rules)
+2. Dari project yang telah diverifikasi, buka **Settings → Environment Variables**. Tambah atau edit setiap variabel usulan dengan environment **Preview**, pilih **Git Branch** `testing`, dan periksa scope sebelum **Save**. Gunakan tipe **Secret** untuk API key. Pertahankan scope dan konfigurasi guard existing. Hentikan jika pilihan branch atau metadata tidak sesuai. [Pengaturan variabel](https://vercel.com/docs/environment-variables/managing-environment-variables) · [Scope Preview per branch](https://vercel.com/docs/environment-variables#preview-environment-variables)
+3. Pada **Deployments**, pilih deployment **Preview** dari branch `testing` dan commit yang disetujui, lalu buka **… → Redeploy**. Konfirmasi target Preview sebelum menjalankan. Catat deployment ID, commit, URL immutable, dan seluruh alias. Verifikasi metadata dan ketersediaan provider via jalur read-only yang telah diizinkan sebelum POST pilot. [Redeploy Vercel](https://vercel.com/docs/deployments/managing-deployments#redeploy-a-project)
+4. Saat pilot selesai atau dihentikan, terapkan blok yang telah disetujui pada URL lama, kembalikan `DISTANCE_MATRIX_GENERATION=0` khusus Preview branch `testing`, lalu redeploy Preview yang nonaktif. Pertahankan blok URL immutable. Lepas blok pada alias yang perlu dipakai kembali hanya setelah alias itu terverifikasi mengarah ke deployment nonaktif. Gunakan bukti konfigurasi dan GET yang diizinkan untuk verifikasi, tanpa POST Table tambahan. Env baru hanya berlaku pada deployment baru. Setelah persetujuan terpisah, pencabutan key khusus pilot dapat mencegah provider menerima request dengan key tersebut. Pertahankan key utama dan buktikan pemblokiran dispatch pada URL lama.
+
+### Satu POST pilot aplikasi setelah approval terpisah
+
+Periksa secara read-only bahwa Benchmark Case **#90001** memiliki 11 node beku, 1 Depot dan 10 Order, hash dan urutan valid serta seluruh koordinat non-sensitif disetujui untuk dikirim. Jika tidak sesuai, ajukan approval case pilot baru dengan titik publik atau sintetis. Pilih **Riset · Just Routing** pada Preview yang disetujui. Gunakan satu `POST /api/benchmark-cases/{caseId}/distance-matrices` dengan UUID baru, `expectedInputHash` dan `selection: { mode: "research", provider: "just-routing" }`. Satu percobaan memakai paling banyak satu Table. Pertahankan UUID dan provider selama operasi, tanpa fallback atau pengiriman ulang POST.
+
+Setelah tersimpan, verifikasi melalui `GET /api/benchmark-cases/{caseId}/distance-matrices/{matrixId}`. Cocokkan provider, `generationMode=research`, UUID, `inputHash`, `matrixHash`, dimensi, urutan node, snapping, dan `comparisonEligible`. Jika outcome penyimpanan ambigu, gunakan GET koleksi dengan `?requestId={uuid}` yang sama. Respons kosong meninggalkan outcome pending. Hentikan dispatch berikutnya dan tutup akses pilot sesuai rencana. Jalur CLI import/readback, Save History, dan acceptance lanjutan tetap menunggu persetujuan terpisah.

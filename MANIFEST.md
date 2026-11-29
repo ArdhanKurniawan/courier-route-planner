@@ -1,6 +1,6 @@
 # MANIFEST
 
-Actual filesystem bytes and SHA-256, updated 2026-11-29 for Just Routing academic pilot readiness and the Testing migration 0007 closure. Scope: documentation-pack sources, MASTER_GUIDE.md and the Gate 1 closure report. MANIFEST.md is excluded to avoid a self-hash cycle. Regenerate after changing a covered source or its line endings.
+Actual filesystem bytes and SHA-256, updated 2026-11-29 for the Just Routing post-probe evidence review and Testing activation plan. Scope: documentation-pack sources, MASTER_GUIDE.md and the Gate 1 closure report. MANIFEST.md is excluded to avoid a self-hash cycle. Regenerate after changing a covered source or its line endings.
 
 | File | Bytes | SHA-256 |
 |---|---:|---|
@@ -23,8 +23,8 @@ Actual filesystem bytes and SHA-256, updated 2026-11-29 for Just Routing academi
 | `docs/11_GIT_WORKFLOW.md` | 5479 | `297e2928f0b868a2acd70e05e9669cbf815f2066ad4c0f9a8f7aab6028be22a5` |
 | `docs/12_CI_CD_RELEASE.md` | 11481 | `2749d38ec8cdc5db652dea644421fa8a16564703240dca7c8ba2a5be325b79c3` |
 | `docs/13_SECURITY.md` | 5378 | `8854aeca3f9b1d7488a930022ce5fd4bb90d834fefc62a83a18ec8d8a6735035` |
-| `docs/14_TESTING_QA.md` | 77679 | `4807c44426c0f473389ee3343d51f8c3c22dc589d645cc8d30ac86a2b14c470b` |
-| `docs/15_RESEARCH_BENCHMARK_PROTOCOL.md` | 19544 | `f1f16c8f4cf578d23e455f503f3ef4797c81e54b402fa06107b08a58cc23845a` |
+| `docs/14_TESTING_QA.md` | 78749 | `69109fbe2a23305cdfe839a6852b0f288fc0b78fa5ef5679b7a9e2f97297c4fa` |
+| `docs/15_RESEARCH_BENCHMARK_PROTOCOL.md` | 19902 | `88a2bfbafa69c3c8f38d20bc841bbe1830816c182e50c784d1ec5324bec83b5d` |
 | `docs/16_OBSERVABILITY_RUNBOOK.md` | 4592 | `093866e6c665d45889946deb329304a179502586d1ba627291968b679dd0768a` |
 | `docs/17_SETUP_FROM_ZERO.md` | 25966 | `b77e1c42a26a2c02c02523bec7559558f07931991ecfe9a3f94fff31d9764b8b` |
 | `docs/18_ROADMAP_BACKLOG.md` | 12365 | `839fcfe1b8834c9babbadf405ee901d3afabe8070bf287912aaa2cd4f4521694` |
@@ -43,7 +43,7 @@ Actual filesystem bytes and SHA-256, updated 2026-11-29 for Just Routing academi
 | `docs/31_BRANCH_PROTECTION_AND_PUSH_GUARDS.md` | 11924 | `b2cd214540634a62ea6cc0326942746156e60ccf59a6c865353a95b5c10f43e6` |
 | `docs/32_RESEARCH_DECISIONS.md` | 4657 | `3f8567f97aec7024a958bf81046440ebabb8fbdda122d43e5b866652707e05b4` |
 | `docs/33_ALGORITHM_SPECIFICATION.md` | 12748 | `899093e00464391a0b415c7977d26c22c9bbe3978a3e689bc681d067c1cf1d4c` |
-| `docs/34_OSRM_DISTANCE_CONTRACT.md` | 32794 | `1244d15528995bf9a0b1f2726652ad358ff0593fc99a8087495bd92d288115b4` |
+| `docs/34_OSRM_DISTANCE_CONTRACT.md` | 40906 | `6ef9e4ef72f9dbeddf6850356f788ad67e1ad40ec0e430df090acbaf6aaf17a8` |
 | `templates/ADR_TEMPLATE.md` | 417 | `a50522470baf11c2d1a3b1e08d1827ef961e892bc0c6f66dfdfca8385509d9ca` |
 | `templates/BUG_REPORT_TEMPLATE.md` | 512 | `971fa591198119e7cbef98ba8a5d19111ecafabc993fe745e640d42e6f35ec84` |
 | `templates/FEATURE_TASK_TEMPLATE.md` | 435 | `df6e31a97d8e7a7e4baa0f28066c4054b82f5b9a44a63d2feac10bb303a8d70e` |
