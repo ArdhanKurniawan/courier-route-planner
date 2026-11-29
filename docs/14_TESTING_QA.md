@@ -522,3 +522,11 @@ Kontrak Route diuji offline dengan transport berkuota yang diinjeksi. Kontrak me
 **OFFLINE PASS.** 209/209 focused tests dan 1.502/1.502 tests lulus. ESLint, build Turbopack dengan CSS font mock, typecheck setelah build, dan `db:check` lulus. Bukti mencakup [integritas API](../tests/unit/optimization-visualization-api.test.ts), [kontrak Route mock](../tests/unit/frozen-route-geometry.test.ts), dan [regresi Leaflet dan respons usang](../tests/unit/optimization-route-visualization.test.tsx).
 
 Live Result Persistence Acceptance dan acceptance OSRM matrix/geometri tetap **PENDING**. Live Distance Matrix generation tetap **DISABLED**. Browser visual **NOT TESTED**.
+
+## 29. Phase 6E.1 Controlled formal benchmark runner
+
+Runner Node.js lokal menerima detail Benchmark Case dan matriks beku dari bundle privat. Semua input diverifikasi sebelum solver pertama. Tes offline memeriksa provider tunggal, profil dan opsi, identitas dan hash snapshot, jadwal pilot/evaluation, pemisahan warm-up/measured, serta penolakan data rusak. [Tes runner](../tests/unit/formal-benchmark-runner.test.ts) memakai biaya berarah sintetis dan clock terinjeksi untuk memastikan validasi independen berada di luar timer. Tes juga mencakup baseline nol, tanpa perbaikan, kegagalan, determinisme dan hasil parsial. [Protokol dan pemakaian CLI](15_RESEARCH_BENCHMARK_PROTOCOL.md#runner-lokal-phase-6e1)
+
+**OFFLINE PASS.** Validasi mencatat 251/251 focused tests dan 1.524/1.524 tests pada suite offline. ESLint, build Turbopack dengan CSS font mock, typecheck setelah build, dan `db:check` lulus. CLI menolak bundle invalid dengan exit code 2 sebelum membuat file hasil.
+
+Live Result Persistence Acceptance dan acceptance OSRM matrix/geometri tetap **PENDING**. Live Distance Matrix generation tetap **DISABLED**. Formal benchmark dan Browser UAT **NOT TESTED**.

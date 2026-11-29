@@ -90,6 +90,33 @@ execution_time_ms
 
 Format fisik ditetapkan pada task implementasi. Simpan informasi pemetaan indeks ke point serta provenance matriks agar rute dan biaya bisa direkonstruksi dari snapshot tersimpan.
 
+### Runner lokal Phase 6E.1
+
+Siapkan satu bundle JSON di direktori privat pada disk lokal. Gunakan nilai `data` utuh dari respons detail admin yang diperoleh melalui akses yang berwenang sebelum sesi pengukuran. `benchmarkCase` berasal dari `GET /api/benchmark-cases/[id]` dan `distanceMatrix` dari `GET /api/benchmark-cases/[id]/distance-matrices/[matrixId]`. Simpan juga bundle asli untuk verifikasi ulang. Keduanya dapat memuat koordinat dan data pelanggan. Jauhkan bundle serta hasil dari Git dan penyimpanan bersama. Jangan menyalin cookie, header autentikasi, atau konfigurasi koneksi.
+
+| Field bundle | Isi |
+|---|---|
+| `plan` | `version` = `formal-benchmark-plan/v1`, `batchId` berupa label tanpa spasi, `algorithm` = `NN_2OPT`, `algorithmVersion` = `nn-two-opt/v1`. |
+| `plan.provider` | `id` = `just-routing` atau `osrm-plus`, `profile` dan `options` persis seperti snapshot. Opsi `annotations` = `distance`, `generateHints` = `false`, `snapRadiusM` positif. |
+| `plan.warmups`, `plan.repetitions` | Bilangan bulat eksplisit. Batas teknis 0–100 warm-up, 1–100 repetisi terukur per dataset, 64 dataset dan 2.000 attempt per batch. |
+| `plan.machineConditions` | Opsional. Catatan operator mengenai kondisi yang benar-benar diamati, misalnya beban latar belakang atau mode daya. |
+| `plan.datasets[]` | `datasetId` unik, `role` = `pilot` atau `evaluation`, `benchmarkCaseId`, `distanceMatrixId`, `inputHash`, `matrixHash`, `nodeOrder` berupa array `{index, kind, id}` dari snapshot. Simpan ID BIGINT sebagai string. |
+| `snapshots[]` | Satu entri `{datasetId, benchmarkCase, distanceMatrix}` utuh per dataset. Gunakan snapshot riset asli, dengan `provenance.generationMode` = `research` dan `provenance.actualProvider` tercatat. |
+
+Jalankan dari root repository dengan Node.js 24. Gunakan nama hasil baru pada setiap eksekusi.
+
+```sh
+rtk proxy node --experimental-transform-types scripts/run-formal-benchmark.mjs --input "<bundle-privat.json>" --output "<hasil-baru-privat.jsonl>"
+```
+
+`prepareFormalBenchmark(bundle)` menyediakan adapter programatik dengan `plan`, `schedule`, dan `run({ write, signal })`. Seluruh dataset, hash, keterkaitan snapshot, provider, profil, opsi, dan urutan node diverifikasi sebelum eksekusi. Plan lokal tetap immutable selama run. Provider binding tidak memakai Redis. Fingerprint konten tidak membuktikan asal file atau kesamaan graf jaringan jalan. Gunakan evidence per snapshot dan biarkan metadata yang tidak tersedia tetap `null`. Runner menolak duplikasi label, ID case, ID matriks, dan input hash antar role. Independensi geografis dan kriteria inklusi tetap tanggung jawab protokol. Zero off-diagonal dilaporkan agar kelayakan dataset dapat ditinjau.
+
+Jadwal memproses pilot sebelum evaluasi, mengikuti urutan plan di setiap kelompok dan menjalankan warm-up sebelum measured pada tiap dataset. Tetapkan jadwal dan jumlah pengulangan berdasarkan persetujuan akademik. Repetisi tetap berasal dari dataset yang sama. Timer `performance.now()` membungkus satu pemanggilan pipeline NN + best-improvement 2-Opt per slot, termasuk validasi internal solver. Rekonstruksi tur NN, validasi independen atas kedua tur dan jarak berarah, perbandingan determinisme, dan penulisan hasil dilakukan setelah timer berhenti. Resolusi efektif tidak diukur. Bacaan nol dipertahankan dan persentase perbaikan menggunakan `null` bila jarak NN nol.
+
+JSONL `formal-benchmark-record/v1` berisi `batch` dengan jadwal, provenance dan lingkungan teramati, `attempt-start` sebelum solver, `attempt` dengan status dan metrik, lalu `summary` dengan hitungan per kombinasi role. `environmentRef` mengikat record pada satu eksekusi. Catatan lingkungan mencakup OS, CPU, RAM, versi Node.js, Git SHA/dirty state jika dapat dibaca, sumber timer dan catatan operator bila diberikan. Rute yang dicatat memakai indeks frozen. Koordinat dan nama pelanggan tidak disalin ke hasil. Kegagalan solver, timing atau integritas dicatat pada slot aslinya. CLI mengembalikan `0` jika seluruh slot berhasil, `1` untuk kegagalan attempt atau penulisan, `2` untuk input/output yang ditolak, dan `130` untuk interupsi tertangani. Jika proses berhenti paksa, simpan baris lengkap yang tersedia dan anggap batch incomplete jika `summary` absen. File hasil tidak ditimpa dan runner tidak melakukan retry atau resume otomatis.
+
+Schema `0006` dan histori aplikasi menyimpan timing `operational-demo`. Phase 6E.2 perlu meninjau kontrak append-only untuk batch formal, lingkungan, role, urutan attempt dan outcome parsial sebelum mengimpor hasil atau menampilkannya di histori. Live Result Persistence/OSRM acceptance dan evaluasi akademik masih pending. Bukti dari fixture sintetis hanya berlaku untuk verifikasi offline.
+
 ## 11. Scientific reporting and historical protocol
 
 Klaim empiris mengikuti evidence, seperti perbaikan yang benar-benar diamati pada satu ukuran dataset. Research gap, RQ, jumlah dataset, repetisi, warm-up, dan metode statistik memerlukan validasi akademik sebelum evaluasi formal.
