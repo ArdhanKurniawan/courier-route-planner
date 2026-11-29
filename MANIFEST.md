@@ -1,6 +1,6 @@
 # MANIFEST
 
-Actual filesystem bytes and SHA-256, updated 2026-11-29 for Phase 6E.3B physical formal experiment storage. Scope: documentation-pack sources, MASTER_GUIDE.md and the Gate 1 closure report. MANIFEST.md is excluded to avoid a self-hash cycle. Regenerate after changing a covered source or its line endings.
+Actual filesystem bytes and SHA-256, updated 2026-11-29 for Just Routing academic pilot readiness and the Testing migration 0007 closure. Scope: documentation-pack sources, MASTER_GUIDE.md and the Gate 1 closure report. MANIFEST.md is excluded to avoid a self-hash cycle. Regenerate after changing a covered source or its line endings.
 
 | File | Bytes | SHA-256 |
 |---|---:|---|
@@ -16,15 +16,15 @@ Actual filesystem bytes and SHA-256, updated 2026-11-29 for Phase 6E.3B physical
 | `docs/04_TECH_STACK_ADRS.md` | 22862 | `59f9473ed9323afeb680c21c114d7a5b54b752c9f72e62dd63ff2f2d1b262c1d` |
 | `docs/05_NEXTJS_FOR_PHP_DEVS.md` | 3502 | `14addd62cb19a7964bda86ed1862633ae80c7391587d94613aa61a4467de08a0` |
 | `docs/06_VERCEL_GUIDE.md` | 3055 | `8f651af30bd484a6071d38da0443c4240224c2d4eacee709b5284aba62ba8b3d` |
-| `docs/07_TIDB_GUIDE.md` | 26099 | `0171076fc46780b99ca69020ab0ca8867d0f85173c61f781f4e668d77727e2b3` |
-| `docs/08_DATABASE_DESIGN.md` | 24350 | `fa4f9087433f0248c6a388f33c001bfe6bde561789877f227c9fe8ff6b60e47a` |
+| `docs/07_TIDB_GUIDE.md` | 26707 | `4b12068d576e635a068064826892699f3d68101b14bd71b5a7b3cb44002a5250` |
+| `docs/08_DATABASE_DESIGN.md` | 24678 | `77fb5915abffa6620784fea8e7de0a22feee9b1dee3d92782f540779b26879dc` |
 | `docs/09_REPO_STRUCTURE.md` | 12863 | `192709504605fe02bbd2fc27fed4cfe64432c796deb512075e940e9ad2484a23` |
 | `docs/10_ENVIRONMENTS_SECRETS.md` | 11353 | `32adad89774bf0926d04c05ca32a675e209e581a4362bc3dc0e661b38acbdb46` |
 | `docs/11_GIT_WORKFLOW.md` | 5479 | `297e2928f0b868a2acd70e05e9669cbf815f2066ad4c0f9a8f7aab6028be22a5` |
 | `docs/12_CI_CD_RELEASE.md` | 11481 | `2749d38ec8cdc5db652dea644421fa8a16564703240dca7c8ba2a5be325b79c3` |
 | `docs/13_SECURITY.md` | 5378 | `8854aeca3f9b1d7488a930022ce5fd4bb90d834fefc62a83a18ec8d8a6735035` |
-| `docs/14_TESTING_QA.md` | 75877 | `32fa758231b0019726f3644618e92bd093bdaff42e761ec50c7a639744aceef2` |
-| `docs/15_RESEARCH_BENCHMARK_PROTOCOL.md` | 17252 | `18c7022ab3c201da5a1e0a13ab28b46bc38789bf86c72dfe634f01ed44440ead` |
+| `docs/14_TESTING_QA.md` | 77679 | `4807c44426c0f473389ee3343d51f8c3c22dc589d645cc8d30ac86a2b14c470b` |
+| `docs/15_RESEARCH_BENCHMARK_PROTOCOL.md` | 19544 | `f1f16c8f4cf578d23e455f503f3ef4797c81e54b402fa06107b08a58cc23845a` |
 | `docs/16_OBSERVABILITY_RUNBOOK.md` | 4592 | `093866e6c665d45889946deb329304a179502586d1ba627291968b679dd0768a` |
 | `docs/17_SETUP_FROM_ZERO.md` | 25966 | `b77e1c42a26a2c02c02523bec7559558f07931991ecfe9a3f94fff31d9764b8b` |
 | `docs/18_ROADMAP_BACKLOG.md` | 12365 | `839fcfe1b8834c9babbadf405ee901d3afabe8070bf287912aaa2cd4f4521694` |
@@ -43,7 +43,7 @@ Actual filesystem bytes and SHA-256, updated 2026-11-29 for Phase 6E.3B physical
 | `docs/31_BRANCH_PROTECTION_AND_PUSH_GUARDS.md` | 11924 | `b2cd214540634a62ea6cc0326942746156e60ccf59a6c865353a95b5c10f43e6` |
 | `docs/32_RESEARCH_DECISIONS.md` | 4657 | `3f8567f97aec7024a958bf81046440ebabb8fbdda122d43e5b866652707e05b4` |
 | `docs/33_ALGORITHM_SPECIFICATION.md` | 12748 | `899093e00464391a0b415c7977d26c22c9bbe3978a3e689bc681d067c1cf1d4c` |
-| `docs/34_OSRM_DISTANCE_CONTRACT.md` | 23171 | `3cc46083769b201cc6026fbdf92964b6654f34105753b6b7c50e7bb56cddb984` |
+| `docs/34_OSRM_DISTANCE_CONTRACT.md` | 32794 | `1244d15528995bf9a0b1f2726652ad358ff0593fc99a8087495bd92d288115b4` |
 | `templates/ADR_TEMPLATE.md` | 417 | `a50522470baf11c2d1a3b1e08d1827ef961e892bc0c6f66dfdfca8385509d9ca` |
 | `templates/BUG_REPORT_TEMPLATE.md` | 512 | `971fa591198119e7cbef98ba8a5d19111ecafabc993fe745e640d42e6f35ec84` |
 | `templates/FEATURE_TASK_TEMPLATE.md` | 435 | `df6e31a97d8e7a7e4baa0f28066c4054b82f5b9a44a63d2feac10bb303a8d70e` |

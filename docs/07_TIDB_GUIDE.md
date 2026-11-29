@@ -227,3 +227,7 @@ Tes repository dengan SDK aktual dan transport tiruan menyelesaikan alur untuk a
 | Body semua respons halaman chunk, 24 halaman per sesi | 50.337.772 byte |
 
 Angka tersebut berlaku pada repository, di luar pembacaan snapshot oleh service dan lookup sebelum impor. Proyeksi sentinel pada halaman akhir dapat memuat sampai lima chunk dalam respons rusak. Timeout HTTP existing tetap 5 detik per request. Round-trip fisik, visibilitas atomik lintas sesi, durasi transaksi, latensi, RU dan batas gateway/instance **NOT VERIFIED**. Pada 6E.3C, review SQL dan identitas target sebelum apply Testing yang disetujui. Verifikasi ledger dan schema sebelum meminta izin terpisah untuk acceptance penyimpanan terisolasi dengan data nonriset dan provenance yang jujur. Gunakan ukuran kecil, 128 KiB + 1, dan mendekati 12 MiB hanya sesuai budget yang disetujui. Rilis operator tetap menunggu hasil aktual.
+
+### Status Testing setelah apply 0007
+
+Pada 29 November 2026, owner menerima evidence **SUCCESS + VERIFIED** untuk satu apply migration `0007` pada Testing. Ledger `0000`–`0006` tetap cocok dan `0007` tercatat sekali. Tiga tabel formal yang baru terbentuk diverifikasi kosong. Dua indeks pendukung FK implisit, `formal_datasets_case_fk` dan `formal_datasets_matrix_fk`, tetap dipertahankan dan ikut dihitung pada evaluasi biaya tulis dan penyimpanan. Acceptance fisik dan kapasitas tetap memerlukan persetujuan terpisah. [Evidence ledger dan schema](14_TESTING_QA.md#33-phase-6e3c-migration-0007-testing)
