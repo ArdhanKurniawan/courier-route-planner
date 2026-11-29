@@ -54,5 +54,6 @@ export const plannedModules = navigationGroups
         "/map",
         "/dummy-generator",
         "/benchmark-cases",
+        "/optimization",
       ].includes(item.href),
   );

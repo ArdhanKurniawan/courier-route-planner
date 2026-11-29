@@ -8,10 +8,12 @@ import { requireAdmin } from "@/lib/security/admin";
 export default async function BenchmarkAdminPage({
   title,
   description,
+  unavailableMessage = "Benchmark Case belum tersedia. Hubungi pemilik aplikasi.",
   children,
 }: {
   title: string;
   description?: string;
+  unavailableMessage?: string;
   children: ReactNode;
 }) {
   try {
@@ -23,7 +25,7 @@ export default async function BenchmarkAdminPage({
         <p role="alert">
           {error instanceof HttpError && error.status === 403
             ? "Akses ditolak."
-            : "Benchmark Case belum tersedia. Hubungi pemilik aplikasi."}
+            : unavailableMessage}
         </p>
       </ComponentCard>
     );
