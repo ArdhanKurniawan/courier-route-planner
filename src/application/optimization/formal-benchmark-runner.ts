@@ -5,11 +5,10 @@ import { setImmediate } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { nearestNeighbor, nearestNeighborTwoOpt } from "@/domain/nn-two-opt";
 import { validateRouteResult, type DistanceMatrix } from "@/domain/route-validator";
-import { verifyFormalBenchmarkBundle, type FormalAttemptSlot } from "./formal-benchmark-plan";
+import { formalDatasetEvidence, verifyFormalBenchmarkBundle, type FormalAttemptSlot } from "./formal-benchmark-plan";
 
 const outputVersion = "formal-benchmark-record/v1";
 type VerifiedBundle = ReturnType<typeof verifyFormalBenchmarkBundle>;
-type VerifiedDataset = VerifiedBundle["datasets"][number];
 type GitState = Readonly<{ commit: string; dirty: boolean }>;
 type Failure = "SOLVER_FAILED" | "INVALID_TIMING" | "INVALID_RESULT" | "DETERMINISM_MISMATCH";
 
@@ -101,11 +100,6 @@ function executeAttempt(matrix: DistanceMatrix, now: () => number, previous?: Re
   return { status: "succeeded", reason: null, elapsedMs, result };
 }
 
-function datasetEvidence({ matrix, source }: VerifiedDataset) {
-  const { endpoint, unit, directed, version, provenance, zeroPairs } = matrix;
-  return { endpoint, unit, directed, version, provenance, zeroPairs, source };
-}
-
 type RecordHeader = Readonly<{
   version: typeof outputVersion;
   batchId: string;
@@ -137,7 +131,7 @@ export type FormalBenchmarkRecord =
     plan: VerifiedBundle["plan"];
     schedule: VerifiedBundle["schedule"];
     environment: ReturnType<typeof environment>;
-    datasets: readonly Readonly<ReturnType<typeof datasetEvidence> & { datasetId: string }>[];
+    datasets: readonly Readonly<ReturnType<typeof formalDatasetEvidence> & { datasetId: string }>[];
   }>)
   | (RecordHeader & AttemptIdentity & Readonly<{ type: "attempt-start" }>)
   | (RecordHeader & AttemptIdentity & Outcome & Readonly<{ type: "attempt"; completedAt: string }>)
@@ -157,7 +151,7 @@ export function prepareFormalBenchmark(raw: unknown) {
   const byId = new Map(datasets.map((dataset) => [dataset.item.datasetId, dataset]));
   const evidence = Object.freeze(datasets.map((dataset) => Object.freeze({
     datasetId: dataset.item.datasetId,
-    ...datasetEvidence(dataset),
+    ...formalDatasetEvidence(dataset),
   })));
   return Object.freeze({ plan, schedule, async run({ write, signal, now, git }: RunOptions): Promise<Summary> {
     const clock = now ?? (() => performance.now());

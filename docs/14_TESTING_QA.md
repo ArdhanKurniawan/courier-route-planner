@@ -530,3 +530,11 @@ Runner Node.js lokal menerima detail Benchmark Case dan matriks beku dari bundle
 **OFFLINE PASS.** Validasi mencatat 251/251 focused tests dan 1.524/1.524 tests pada suite offline. ESLint, build Turbopack dengan CSS font mock, typecheck setelah build, dan `db:check` lulus. CLI menolak bundle invalid dengan exit code 2 sebelum membuat file hasil.
 
 Live Result Persistence Acceptance dan acceptance OSRM matrix/geometri tetap **PENDING**. Live Distance Matrix generation tetap **DISABLED**. Formal benchmark dan Browser UAT **NOT TESTED**.
+
+## 30. Phase 6E.2 Formal experiment import dan histori
+
+[Tes import](../tests/unit/formal-benchmark-import.test.ts) memakai record hasil runner v1 pada fixture offline. Bukti mencakup bounds, prefix dan tail, slot serta counter, verifikasi biaya berarah, replay, konflik, dan commit ambigu. [Tes komponen](../tests/unit/formal-experiments-ui.test.tsx) memeriksa pembacaan file hanya setelah tindakan pengguna, preview awal, status interupsi, sanitasi error dan tombol simpan nonaktif. `/experiments` memakai pemeriksaan admin existing dan memproses file di browser.
+
+**OFFLINE PASS.** Validasi akhir mencatat 273/273 focused tests dan 1.543/1.543 tes offline melalui Vitest dengan `envDir: false`, serta ESLint, `db:check`, build Turbopack dengan mock CSS font dan post-build typecheck. Smoke CLI tetap menolak bundle invalid dengan exit code 2. Dua putaran awal Vitest memakai loader env default Vite yang bisa membaca file lokal. Output tes tidak menampilkan nilai env.
+
+Histori dan append diuji dengan repository mock. Repository fisik, import durabel dan verifikasi browser visual belum tersedia pada tahap ini. Live Result Persistence Acceptance, acceptance OSRM, dan evaluasi akademik tetap **PENDING**. [Rancangan persistence](08_DATABASE_DESIGN.md#16-proposal-persistence-eksperimen-formal-phase-6e2)
