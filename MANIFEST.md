@@ -1,6 +1,6 @@
 # MANIFEST
 
-Actual filesystem bytes and SHA-256, updated 2026-11-29 for Phase 6E.3A formal storage feasibility. Scope: documentation-pack sources, MASTER_GUIDE.md and the Gate 1 closure report. MANIFEST.md is excluded to avoid a self-hash cycle. Regenerate after changing a covered source or its line endings.
+Actual filesystem bytes and SHA-256, updated 2026-11-29 for Phase 6E.3B physical formal experiment storage. Scope: documentation-pack sources, MASTER_GUIDE.md and the Gate 1 closure report. MANIFEST.md is excluded to avoid a self-hash cycle. Regenerate after changing a covered source or its line endings.
 
 | File | Bytes | SHA-256 |
 |---|---:|---|
@@ -16,15 +16,15 @@ Actual filesystem bytes and SHA-256, updated 2026-11-29 for Phase 6E.3A formal s
 | `docs/04_TECH_STACK_ADRS.md` | 22862 | `59f9473ed9323afeb680c21c114d7a5b54b752c9f72e62dd63ff2f2d1b262c1d` |
 | `docs/05_NEXTJS_FOR_PHP_DEVS.md` | 3502 | `14addd62cb19a7964bda86ed1862633ae80c7391587d94613aa61a4467de08a0` |
 | `docs/06_VERCEL_GUIDE.md` | 3055 | `8f651af30bd484a6071d38da0443c4240224c2d4eacee709b5284aba62ba8b3d` |
-| `docs/07_TIDB_GUIDE.md` | 23208 | `7eccaa69c5da78eb1ec8c292181ff0fe573def2b1884577c80e9bf6db651c1b1` |
-| `docs/08_DATABASE_DESIGN.md` | 23633 | `5a672815a8cef9fa57205cc54e00976056ef430a25672ab2a56013e753240d5d` |
+| `docs/07_TIDB_GUIDE.md` | 26099 | `0171076fc46780b99ca69020ab0ca8867d0f85173c61f781f4e668d77727e2b3` |
+| `docs/08_DATABASE_DESIGN.md` | 24350 | `fa4f9087433f0248c6a388f33c001bfe6bde561789877f227c9fe8ff6b60e47a` |
 | `docs/09_REPO_STRUCTURE.md` | 12863 | `192709504605fe02bbd2fc27fed4cfe64432c796deb512075e940e9ad2484a23` |
 | `docs/10_ENVIRONMENTS_SECRETS.md` | 11353 | `32adad89774bf0926d04c05ca32a675e209e581a4362bc3dc0e661b38acbdb46` |
 | `docs/11_GIT_WORKFLOW.md` | 5479 | `297e2928f0b868a2acd70e05e9669cbf815f2066ad4c0f9a8f7aab6028be22a5` |
 | `docs/12_CI_CD_RELEASE.md` | 11481 | `2749d38ec8cdc5db652dea644421fa8a16564703240dca7c8ba2a5be325b79c3` |
 | `docs/13_SECURITY.md` | 5378 | `8854aeca3f9b1d7488a930022ce5fd4bb90d834fefc62a83a18ec8d8a6735035` |
-| `docs/14_TESTING_QA.md` | 74432 | `27ce6a3fec60cf74ab15fbfdf74f6e2fea3cb8244b4ab7972e8dc338ae5d2686` |
-| `docs/15_RESEARCH_BENCHMARK_PROTOCOL.md` | 16116 | `a34cf8d5d815a48f6a10f729f5d88a65b812184d31eb5d7f0f33618465c1d8a9` |
+| `docs/14_TESTING_QA.md` | 75877 | `32fa758231b0019726f3644618e92bd093bdaff42e761ec50c7a639744aceef2` |
+| `docs/15_RESEARCH_BENCHMARK_PROTOCOL.md` | 17252 | `18c7022ab3c201da5a1e0a13ab28b46bc38789bf86c72dfe634f01ed44440ead` |
 | `docs/16_OBSERVABILITY_RUNBOOK.md` | 4592 | `093866e6c665d45889946deb329304a179502586d1ba627291968b679dd0768a` |
 | `docs/17_SETUP_FROM_ZERO.md` | 25966 | `b77e1c42a26a2c02c02523bec7559558f07931991ecfe9a3f94fff31d9764b8b` |
 | `docs/18_ROADMAP_BACKLOG.md` | 12365 | `839fcfe1b8834c9babbadf405ee901d3afabe8070bf287912aaa2cd4f4521694` |

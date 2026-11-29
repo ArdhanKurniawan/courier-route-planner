@@ -207,3 +207,23 @@ Ke-126 request mencakup `BEGIN`, insert header, satu insert multi-row dataset, 9
 Mock terhadap SDK aktual menunjukkan `BEGIN` mengirim isolation `REPEATABLE READ`, token `TiDB-Session` dapat berganti dan dipakai pada statement berikutnya, error HTTP membawa `DatabaseError.details`, dan response tanpa token mengosongkan sesi SDK. `createDatabase` menolak bentuk hasil SELECT yang invalid. `COMMIT` memakai SDK tanpa `fullResult`, sehingga response `{}` dengan token dapat tampak sukses. Siklus mock memakai konfirmasi pada sesi independen bahkan setelah ACK diterima. Model juga mencakup duplicate key, rollback terkonfirmasi, ACK atau token hilang, commit ambigu, digest yang bertentangan, serta chunk hilang, rusak, dan berlebih. Bukti positif readback memerlukan eksekusi dan digest yang cocok. Fase implementasi fisik harus memverifikasi proyeksi dan byte sebelum menyatakan replay atau recovery berhasil. [Rancangan transaksi](08_DATABASE_DESIGN.md#16-proposal-persistence-eksperimen-formal-phase-6e2)
 
 **6E.3C hanya setelah approval live Testing dan review migration `0007`.** Gunakan target terisolasi dan data acceptance nonriset, dengan jalur pemulihan sesuai runner. Verifikasi kolasi serta FK, round-trip byte lintas batas chunk berisi Unicode/CRLF dan tail, visibilitas atomik dari sesi kedua, ukuran/mutilasi chunk, replay identik dan parallel conflict. Mulai dengan artefak kecil, lanjutkan 128 KiB + 1, lalu mendekati 12 MiB hanya dalam anggaran yang disetujui. Ukur waktu/rate, batas respons dan request, RU, dan readback/digest keseluruhan. Uji rollback terkontrol dan rekonsiliasi jika outcome ambigu. Fault injection live untuk commit/rollback memerlukan persetujuan tambahan. Jika kapasitas maksimum gagal, hentikan aktivasi dan setujui cap operator lebih rendah atau evaluasi jalur TCP sebelum mencoba ulang.
+
+## 12. Formal experiment repository — Phase 6E.3B
+
+Migration `0007` **PREPARED, NOT APPLIED**. Repository menerima factory akuisisi yang eksplisit. Service tetap memverifikasi snapshot dan biaya rute sebelum memberi entry ke repository. Session `REPEATABLE READ` memeriksa referensi Case/Matrix, insert satu header, satu statement dataset hingga 64 baris, lalu satu insert biner per chunk. ACK diperiksa sebelum readback lengkap dalam transaksi. Readback menggunakan ordinal berurutan, empat chunk per halaman dengan sentinel tambahan pada halaman terakhir, proyeksi hex yang dibatasi panjang, serta hash byte asli dan referensi yang diverifikasi. Pada ACK commit normal, koneksi independen melakukan readback penuh lagi. Jika konfirmasi absen atau rusak, repository melaporkan `COMMIT_UNKNOWN`. [Skema dan indeks](08_DATABASE_DESIGN.md#16-proposal-persistence-eksperimen-formal-phase-6e2)
+
+Jika insert header mendapat duplicate-key, rollback yang terkonfirmasi memberi service kesempatan membaca pemenang di sesi independen. Byte identik menghasilkan replay dan byte berbeda pada execution key yang sama menghasilkan konflik. Readback kosong tidak menyelesaikan `COMMIT_UNKNOWN` atau `ROLLBACK_UNKNOWN`. Jika SDK sudah mengosongkan token sesi, repository tidak mengirim perintah rollback tambahan. Jalur ambigu memakai pengambilan ulang read-only melalui service. Tidak ada pengulangan append, update, penggantian prefix, ataupun retry otomatis atas write.
+
+Tes repository dengan SDK aktual dan transport tiruan menyelesaikan alur untuk artefak valid **12.582.912 byte**, **64** dataset, dan **96** chunk. Ukuran body JSON di bawah mengecualikan HTTP headers, kompresi, TLS, dan storage overhead.
+
+| Ukuran atau operasi | Hasil mock aktual |
+|---|---:|
+| Request dalam transaksi, termasuk BEGIN dan COMMIT | 127 |
+| Request konfirmasi independen penuh | 26 |
+| Total request repository pada jalur sukses maksimum | 153 |
+| Body insert chunk terbesar | 262.281 byte |
+| Body semua insert chunk | 25.178.966 byte |
+| Body respons halaman empat chunk terbesar | 1.048.704 byte |
+| Body semua respons halaman chunk, 24 halaman per sesi | 50.337.772 byte |
+
+Angka tersebut berlaku pada repository, di luar pembacaan snapshot oleh service dan lookup sebelum impor. Proyeksi sentinel pada halaman akhir dapat memuat sampai lima chunk dalam respons rusak. Timeout HTTP existing tetap 5 detik per request. Round-trip fisik, visibilitas atomik lintas sesi, durasi transaksi, latensi, RU dan batas gateway/instance **NOT VERIFIED**. Pada 6E.3C, review SQL dan identitas target sebelum apply Testing yang disetujui. Verifikasi ledger dan schema sebelum meminta izin terpisah untuk acceptance penyimpanan terisolasi dengan data nonriset dan provenance yang jujur. Gunakan ukuran kecil, 128 KiB + 1, dan mendekati 12 MiB hanya sesuai budget yang disetujui. Rilis operator tetap menunggu hasil aktual.

@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { afterEach, expect, it, vi } from "vitest";
 import { getTableName } from "drizzle-orm";
 import { getTableConfig } from "drizzle-orm/mysql-core";
@@ -25,6 +27,9 @@ it("imports the schema without DB configuration or network", async () => {
       "experimentRoutePoints",
       "experimentRuns",
       "experiments",
+      "formalExperimentArtifactChunks",
+      "formalExperimentBatchDatasets",
+      "formalExperimentBatches",
       "orders",
       "scenarios",
     ]);
@@ -240,6 +245,81 @@ function foreignKeyTargets({ foreignKeys }: ReturnType<typeof getTableConfig>) {
     };
   });
 }
+
+it("defines independent formal storage with explicit binary identity, ordinal keys and RESTRICT ancestry", async () => {
+  const { formalExperimentBatches: batches, formalExperimentBatchDatasets: refs, formalExperimentArtifactChunks: chunks } =
+    await import("@/db/schema");
+  const header = getTableConfig(batches);
+  const datasets = getTableConfig(refs);
+  const payload = getTableConfig(chunks);
+  expect(header.name).toBe("formal_experiment_batches");
+  expect(batches.id.getSQLType()).toBe("bigint");
+  expect(batches.id).toMatchObject({ primary: true, autoIncrement: true });
+  expect(keyColumns(header, true)).toEqual([["batch_id", "environment_ref"]]);
+  expect(batches.environmentRef.getSQLType()).toBe("char(36) CHARACTER SET ascii COLLATE ascii_bin");
+  for (const label of [batches.batchId, refs.datasetId]) {
+    expect(label.getSQLType()).toBe("varchar(64) CHARACTER SET ascii COLLATE ascii_bin");
+  }
+  for (const hash of [batches.artifactSha256, refs.inputHash, refs.matrixHash]) {
+    expect(hash.getSQLType()).toBe("char(64) CHARACTER SET ascii COLLATE ascii_bin");
+  }
+  expect(batches.completedAt).toMatchObject({ notNull: false });
+  expect([batches.startedAt, batches.completedAt, batches.importedAt].map((column) => column.getSQLType()))
+    .toEqual(["datetime(3)", "datetime(3)", "datetime(3)"]);
+  expect(batches.byteCount.getSQLType()).toBe("int unsigned");
+  expect(batches.observedRecords.getSQLType()).toBe("smallint unsigned");
+  expect(batches.chunkCount.getSQLType()).toBe("smallint unsigned");
+  expect(chunks.payload.getSQLType()).toBe("mediumblob");
+  expect(chunks.payload.notNull).toBe(true);
+  expect(datasets.primaryKeys.map(({ columns }) => columns.map(({ name }) => name)))
+    .toEqual([["batch_pk", "dataset_ordinal"]]);
+  expect(payload.primaryKeys.map(({ columns }) => columns.map(({ name }) => name)))
+    .toEqual([["batch_pk", "chunk_ordinal"]]);
+  expect(keyColumns(datasets, true)).toEqual([["batch_pk", "dataset_id"]]);
+  expect(keyColumns(datasets, false)).toEqual([["benchmark_case_id"], ["distance_matrix_id"]]);
+  const restrict = (name: string, target: string) => ({
+    columns: [name], target, targetColumns: ["id"], onDelete: "restrict", onUpdate: "restrict",
+  });
+  expect(foreignKeyTargets(datasets)).toEqual([
+    restrict("batch_pk", "formal_experiment_batches"),
+    restrict("benchmark_case_id", "benchmark_cases"),
+    restrict("distance_matrix_id", "distance_matrices"),
+  ]);
+  expect(foreignKeyTargets(payload)).toEqual([restrict("batch_pk", "formal_experiment_batches")]);
+});
+
+it("appends only three formal tables and their keys to the frozen migration history", () => {
+  const sql = readFileSync("drizzle/0007_formal_experiment_storage.sql", "utf8");
+  const statements = sql.split("--> statement-breakpoint").map((statement) => statement.trim());
+  expect(statements).toHaveLength(9);
+  expect(statements.every((statement) =>
+    /^(?:CREATE TABLE \x60formal_experiment_|CREATE INDEX \x60formal_datasets_|ALTER TABLE \x60formal_experiment_)/u.test(statement)))
+    .toBe(true);
+  expect(sql.match(/ON DELETE restrict ON UPDATE restrict/gu)).toHaveLength(4);
+  const journal = JSON.parse(readFileSync("drizzle/meta/_journal.json", "utf8"));
+  expect(journal.entries.map(({ idx, tag }: { idx: number; tag: string }) => [idx, tag])).toEqual([
+    [0, "0000_dear_rictor"], [1, "0001_scenarios"], [2, "0002_orders"],
+    [3, "0003_dummy_order_operations"], [4, "0004_benchmark_cases"],
+    [5, "0005_distance_matrices"], [6, "0006_optimization_results"], [7, "0007_formal_experiment_storage"],
+  ]);
+  const sha256 = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex").toUpperCase();
+  expect(journal.entries.slice(0, 7).map(({ tag }: { tag: string }) => sha256("drizzle/" + tag + ".sql"))).toEqual([
+    "557FBC895D535904F390F99CC3CC7B41B7E0659C1B155B205C1987D8BDB9BA29",
+    "9162D5DC275FAB627E7511FF1075C4E5A40D30606E8D6BF07B379D1E227FD729",
+    "78CA3EE6092934F6D6D1583F76FFF71FB0A546DC1921C99C87DF40D0F7A349A2",
+    "37BF2A6115126B82FBA46214711F16B75814B752A22A5CEA3535FD5E62EBB4AB",
+    "EEAE3260E989DD0F5AC70B6EF5A2FAC2257191B30CF557F08E368A0A92FCED54",
+    "31ACBDB470FC6BC6D6FF92C61427934933F86CE5F0193D1AD7BDC973D694D5AD",
+    "342832893427F3C857997F17ACF9110ADFF25FF3707F935A25BCB391DC5AEC74",
+  ]);
+  const prior = JSON.parse(readFileSync("drizzle/meta/0006_snapshot.json", "utf8"));
+  const current = JSON.parse(readFileSync("drizzle/meta/0007_snapshot.json", "utf8"));
+  expect(current.prevId).toBe(prior.id);
+  expect(Object.keys(current.tables).filter((name) => !(name in prior.tables)).sort()).toEqual([
+    "formal_experiment_artifact_chunks", "formal_experiment_batch_datasets", "formal_experiment_batches",
+  ]);
+  for (const [name, table] of Object.entries(prior.tables)) expect(current.tables[name]).toEqual(table);
+});
 
 function keyColumns(
   { indexes }: ReturnType<typeof getTableConfig>,
