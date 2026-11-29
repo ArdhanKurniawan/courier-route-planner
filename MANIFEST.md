@@ -1,6 +1,6 @@
 # MANIFEST
 
-Actual filesystem bytes and SHA-256, updated 2026-11-29 for Phase 6B optimization result persistence. Scope: documentation-pack sources, MASTER_GUIDE.md and the Gate 1 closure report. MANIFEST.md is excluded to avoid a self-hash cycle. Regenerate after changing a covered source or its line endings.
+Actual filesystem bytes and SHA-256, updated 2026-11-29 for Phase 6C Run Optimization API and UI. Scope: documentation-pack sources, MASTER_GUIDE.md and the Gate 1 closure report. MANIFEST.md is excluded to avoid a self-hash cycle. Regenerate after changing a covered source or its line endings.
 
 | File | Bytes | SHA-256 |
 |---|---:|---|
@@ -23,7 +23,7 @@ Actual filesystem bytes and SHA-256, updated 2026-11-29 for Phase 6B optimizatio
 | `docs/11_GIT_WORKFLOW.md` | 5479 | `297e2928f0b868a2acd70e05e9669cbf815f2066ad4c0f9a8f7aab6028be22a5` |
 | `docs/12_CI_CD_RELEASE.md` | 11481 | `2749d38ec8cdc5db652dea644421fa8a16564703240dca7c8ba2a5be325b79c3` |
 | `docs/13_SECURITY.md` | 5378 | `8854aeca3f9b1d7488a930022ce5fd4bb90d834fefc62a83a18ec8d8a6735035` |
-| `docs/14_TESTING_QA.md` | 65839 | `c2384b911284a4ba4b1d0466b5c11d497fb5f420737ebc04ccb1ec648984a565` |
+| `docs/14_TESTING_QA.md` | 68553 | `ad81e3151c9a563d3200316278454328c320f9b85a752e12ceef7c5dc9be087a` |
 | `docs/15_RESEARCH_BENCHMARK_PROTOCOL.md` | 7380 | `f63ceff632db92cb161f12fcfd9cd9a47a2d2f170c393b7c41d70e2caa5cfe2e` |
 | `docs/16_OBSERVABILITY_RUNBOOK.md` | 4592 | `093866e6c665d45889946deb329304a179502586d1ba627291968b679dd0768a` |
 | `docs/17_SETUP_FROM_ZERO.md` | 25966 | `b77e1c42a26a2c02c02523bec7559558f07931991ecfe9a3f94fff31d9764b8b` |

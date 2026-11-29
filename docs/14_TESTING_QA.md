@@ -488,3 +488,25 @@ Fault injection live `COMMIT_UNKNOWN` tetap **NOT TESTED**. Identitas SQL fisik 
 Lookup UUID yang sudah committed memvalidasi hash sumber terkini. Unique constraint tetap menangani benturan saat request bersamaan. Jika INSERT header gagal, repository hanya melaporkan conflict setelah rollback terkonfirmasi dan pembacaan independen menemukan UUID committed yang valid. [Tes regresi offline](../tests/unit/benchmark-case-persistence.test.ts) · [Harness Testing opt-in](../tests/integration/benchmark-case-persistence.integration.test.ts)
 
 Validasi lokal mencatat 95/95 focused tests, 1.191/1.191 unit tests, ESLint, typecheck, dan `git diff --check` lulus. Build lokal berhenti pada kompilasi Turbopack dan belum terverifikasi pada sesi acceptance. Race antar-request tercakup offline. Fault injection kehilangan ACK untuk `COMMIT_UNKNOWN` dan `ROLLBACK_UNKNOWN` belum dilakukan live. Bukti ini mencakup persistence dan menjadi dasar untuk pekerjaan Scenario Freeze API dan UI berikutnya.
+
+## 27. Phase 6C Run Optimization API dan UI
+
+Phase 6A dan 6B sudah merged ke Testing melalui [PR #78](https://github.com/ArdhanKurniawan/courier-route-planner/pull/78) dan [PR #79](https://github.com/ArdhanKurniawan/courier-route-planner/pull/79). Migration `0006_optimization_results` **SUCCESS + VERIFIED** di Testing. Phase 6C dikembangkan offline. Live Result Persistence Acceptance **PENDING/BLOCKED** sampai tersedia snapshot OSRM yang sah dan ada persetujuan terpisah. Live Distance Matrix generation tetap **DISABLED**.
+
+Halaman `/optimization` menggunakan Benchmark Case dan Distance Matrix yang telah dibekukan. Pemilihan matriks memeriksa detail snapshot yang tersimpan. Run memakai service NN + 2-Opt dan persistence existing. Hasil menyertakan baseline NN, Hybrid, metrik serta urutan kunjungan. Waktu komputasi berlabel `operational-demo`. Persentase dengan baseline nol ditampilkan sebagai tidak berlaku.
+
+| Endpoint | Kontrak |
+|---|---|
+| `POST /api/experiments` | UUID request, ID Benchmark Case dan Distance Matrix, serta expected input hash dan matrix hash. |
+| `GET /api/experiments?requestId=…` | Recovery eksperimen berdasarkan UUID. |
+| `GET /api/experiments/[id]` | Baca definisi eksperimen tersimpan. |
+| `POST /api/experiments/[id]/attempts` | UUID request, nomor run, dan nomor percobaan. |
+| `GET /api/experiments/[id]/attempts` | Baca berdasarkan UUID atau pasangan nomor run dan percobaan. |
+
+Semua endpoint memerlukan admin dan merespons dengan `Cache-Control: private, no-store`. Mutasi memeriksa Origin dan Host. ID BIGINT dikirim sebagai string desimal. Jika hasil mutasi belum pasti, browser mempertahankan UUID dalam sesi dan menyediakan pemeriksaan ulang melalui GET. Respons kosong mempertahankan status belum pasti. UI hanya melanjutkan attempt setelah recovery eksperimen melalui tindakan eksplisit.
+
+Jika sesi berakhir sebelum attempt diterima, UI mempertahankan eksperimen tersimpan dan UUID attempt untuk dilanjutkan secara manual setelah login. Pesan konflik attempt menyebutkan ID eksperimen untuk pemeriksaan hasil tersimpan.
+
+Fixture sintetis dipakai dalam pengujian offline dengan repository mock. [Tes API dan solver](../tests/unit/optimization-api-flow.test.ts) mencakup matriks berarah NN 27 m, Hybrid 24 m, replay, readback, dan penolakan snapshot yang salah. [Tes UI](../tests/unit/optimization-ui.test.tsx) memeriksa tampilan metrik, kondisi tanpa matriks, conflict, sesi kedaluwarsa, dan recovery tanpa mengulang mutasi.
+
+**OFFLINE PASS.** Validasi final mencatat 113/113 focused tests, 1.473/1.473 unit dan component tests, ESLint, typecheck setelah build, dan `db:check` lulus. Build Turbopack lulus dengan CSS font mock. Browser visual **NOT TESTED**.
