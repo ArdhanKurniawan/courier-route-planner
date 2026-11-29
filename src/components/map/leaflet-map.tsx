@@ -87,14 +87,29 @@ function addMarker(
   return marker.bindPopup(popup).addTo(map);
 }
 
+type SnapshotLocations = Pick<ScenarioMapData, "depot" | "orders">;
 type MapProps =
   | {
       data: ScenarioMapData;
       preview?: never;
+      frozen?: never;
       routePositions?: MapPosition[];
       visitOrder?: readonly string[];
     }
-  | { preview: DummyPreview; data?: never; routePositions?: never; visitOrder?: never };
+  | {
+      preview: DummyPreview;
+      data?: never;
+      frozen?: never;
+      routePositions?: never;
+      visitOrder?: never;
+    }
+  | {
+      frozen: SnapshotLocations;
+      data?: never;
+      preview?: never;
+      routePositions: MapPosition[];
+      visitOrder: readonly string[];
+    };
 
 function drawPreview(map: L.Map, preview: DummyPreview): MapPosition[] {
   const depot: MapPosition = [preview.depot.latitude, preview.depot.longitude];
@@ -153,15 +168,16 @@ function routeInDepotWorld(
   return lines;
 }
 
-function drawScenario(
+function drawLocations(
   map: L.Map,
-  data: ScenarioMapData,
+  data: SnapshotLocations,
   orderMarkers: Map<string, L.Marker>,
+  scenarioId?: string,
 ): MapPosition[] {
   const positions: MapPosition[] = [];
-  const { depot, orders, scenarioId } = data;
-  const canEdit = scenarioId !== localMapDemoId;
-  const editQuery = `?scenarioId=${scenarioId}&edit=`;
+  const { depot, orders } = data;
+  const editQuery = scenarioId && scenarioId !== localMapDemoId
+    ? `?scenarioId=${scenarioId}&edit=` : null;
   if (depot.position) {
     positions.push(depot.position);
     addMarker(
@@ -170,7 +186,7 @@ function drawScenario(
       "depot",
       `Depot ${depot.name}`,
       [depot.address, depot.position.join(", ")],
-      canEdit ? `/depots${editQuery}${depot.id}` : undefined,
+      editQuery ? `/depots${editQuery}${depot.id}` : undefined,
     );
   }
   for (const order of orders) {
@@ -183,18 +199,26 @@ function drawScenario(
       "order",
       `Order ${order.orderCode}`,
       [order.customerName, order.address, order.position.join(", ")],
-      canEdit ? `/orders${editQuery}${order.id}` : undefined,
+      editQuery ? `/orders${editQuery}${order.id}` : undefined,
     );
     orderMarkers.set(order.id, marker);
   }
   return positions;
 }
 
-export default function LeafletMap({ data, preview, routePositions, visitOrder }: MapProps) {
+export default function LeafletMap({
+  data,
+  frozen,
+  preview,
+  routePositions,
+  visitOrder,
+}: MapProps) {
   const container = useRef<HTMLDivElement>(null);
   const mapInstance = useRef<L.Map | null>(null);
   const orderMarkers = useRef<Map<string, L.Marker> | null>(null);
   const [tileFailed, setTileFailed] = useState(false);
+  const locations = data ?? frozen;
+  const scenarioId = data?.scenarioId;
 
   useEffect(() => {
     const element = container.current;
@@ -208,17 +232,25 @@ export default function LeafletMap({ data, preview, routePositions, visitOrder }
     orderMarkers.current = markers;
     const positions = preview
       ? drawPreview(map, preview)
-      : drawScenario(map, data, markers);
+      : locations
+        ? drawLocations(map, locations, markers, scenarioId)
+        : [];
 
-    if (positions.length === 1) map.setView(positions[0], 14);
+    const coincident =
+      frozen && positions.length > 0 &&
+      positions.every(([latitude, longitude]) =>
+        latitude === positions[0][0] && longitude === positions[0][1],
+      );
+    if (positions.length === 1 || coincident) map.setView(positions[0], 14);
     else if (positions.length > 1)
       map.fitBounds(L.latLngBounds(positions), {
         padding: [24, 24],
         maxZoom: 15,
       });
-    const tiles = L.tileLayer(tileUrl, { attribution, maxZoom: 19 });
+    const tiles = frozen ? null : L.tileLayer(tileUrl, { attribution, maxZoom: 19 });
     const onTileError = () => setTileFailed(true);
-    tiles.on("tileerror", onTileError).addTo(map);
+    if (tiles) tiles.on("tileerror", onTileError).addTo(map);
+    else map.attributionControl?.addAttribution(attribution);
 
     const resizeObserver =
       typeof ResizeObserver === "undefined"
@@ -232,13 +264,13 @@ export default function LeafletMap({ data, preview, routePositions, visitOrder }
       mapInstance.current = null;
       orderMarkers.current = null;
       resizeObserver?.disconnect();
-      tiles.off("tileerror", onTileError);
+      tiles?.off("tileerror", onTileError);
       map.remove();
     };
-  }, [data, preview]);
+  }, [locations, scenarioId, frozen, preview]);
 
   useEffect(() => {
-    if (!data || !orderMarkers.current) return;
+    if (!locations || !orderMarkers.current) return;
     const numbers = new Map<string, number>(
       visitOrder?.map((id, index) => [id, index + 1]),
     );
@@ -252,11 +284,11 @@ export default function LeafletMap({ data, preview, routePositions, visitOrder }
       if (number === undefined) icon.removeAttribute("aria-description");
       else icon.setAttribute("aria-description", `Kunjungan ke-${number}`);
     }
-  }, [data, visitOrder]);
+  }, [locations, scenarioId, visitOrder]);
 
   useEffect(() => {
     const map = mapInstance.current;
-    const depotLongitude = data?.depot.position?.[1];
+    const depotLongitude = locations?.depot.position?.[1];
     if (!map || !routePositions || depotLongitude === undefined) return;
     const route = L.polyline(routeInDepotWorld(routePositions, depotLongitude), {
       color: "#7c3aed",
@@ -267,7 +299,7 @@ export default function LeafletMap({ data, preview, routePositions, visitOrder }
     return () => {
       route.remove();
     };
-  }, [data, preview, routePositions]);
+  }, [locations, scenarioId, preview, routePositions]);
 
   return (
     <div className="space-y-2">
@@ -277,11 +309,13 @@ export default function LeafletMap({ data, preview, routePositions, visitOrder }
         aria-label={
           preview
             ? "Peta preview Depot dan titik dummy"
-            : "Peta Depot dan Order"
+            : frozen
+              ? "Peta snapshot Depot dan Order"
+              : "Peta Depot dan Order"
         }
         className="relative isolate z-0 h-[26rem] overflow-hidden rounded-xl border border-gray-200 sm:h-[30rem] xl:h-[34rem] dark:border-gray-800"
       />
-      {tileFailed && (
+      {!frozen && tileFailed && (
         <p
           role="status"
           className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200"

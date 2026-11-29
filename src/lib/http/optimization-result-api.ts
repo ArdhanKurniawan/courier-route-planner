@@ -28,6 +28,11 @@ export function optimizationResults() {
 const errors = {
   INVALID_INPUT: [400, "Invalid optimization input."],
   EXPERIMENT_NOT_FOUND: [404, "Experiment not found."],
+  ATTEMPT_NOT_FOUND: [404, "Optimization attempt not found."],
+  ATTEMPT_NOT_SUCCEEDED: [
+    409,
+    "Visualization is available for successful attempts.",
+  ],
   BENCHMARK_INPUT_MISMATCH: [
     409,
     "Benchmark Case or Distance Matrix is missing or no longer matches.",

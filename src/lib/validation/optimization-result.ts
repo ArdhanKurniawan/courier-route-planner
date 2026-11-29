@@ -162,6 +162,8 @@ export type StoredExperimentAttempt = NewExperimentAttempt & { id: string };
 type Failure =
   | "INVALID_INPUT"
   | "EXPERIMENT_NOT_FOUND"
+  | "ATTEMPT_NOT_FOUND"
+  | "ATTEMPT_NOT_SUCCEEDED"
   | "BENCHMARK_INPUT_MISMATCH"
   | "RESULT_INVALID"
   | "REQUEST_CONFLICT"
