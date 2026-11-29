@@ -26,9 +26,11 @@ import {
   optimizationAlgorithmVersion,
   OptimizationResultError,
   persistedFailureCode,
+  storedExperiment,
   type ExperimentResultRepository,
   type StoredExperiment,
 } from "@/lib/validation/optimization-result";
+import type { OptimizationVisualization } from "@/lib/validation/optimization-visualization";
 import {
   RunOptimizationError,
   type RunOptimizationInput,
@@ -368,6 +370,75 @@ export function createOptimizationResultService({
       if (!requestId.success)
         throw new OptimizationResultError("INVALID_INPUT");
       return repository.findExperimentByRequestId(requestId.data);
+    },
+
+    async readVisualization(
+      rawExperimentId: unknown,
+      rawRequestId: unknown,
+    ): Promise<OptimizationVisualization> {
+      const experimentId = depotId.parse(rawExperimentId);
+      const requestId = matrixRequestId.parse(rawRequestId);
+      const archived = await repository.findExperiment(experimentId);
+      if (!archived) throw new OptimizationResultError("EXPERIMENT_NOT_FOUND");
+      const experiment = storedExperiment.safeParse(archived);
+      if (!experiment.success || experiment.data.id !== experimentId)
+        throw new OptimizationResultError("CORRUPT_RESULT");
+      const { benchmarkCaseId, distanceMatrixId, inputHash, matrixHash } =
+        experiment.data;
+      const stored = await repository.findAttemptByRequestId(
+        experimentId,
+        requestId,
+      );
+      if (!stored) throw new OptimizationResultError("ATTEMPT_NOT_FOUND");
+      const { id: attemptId, ...candidate } = stored;
+      const attempt = newExperimentAttempt.safeParse(candidate);
+      if (
+        !attempt.success ||
+        !depotId.safeParse(attemptId).success ||
+        attempt.data.experimentId !== experimentId ||
+        attempt.data.requestId !== requestId ||
+        attempt.data.benchmarkCaseId !== benchmarkCaseId
+      )
+        throw new OptimizationResultError("CORRUPT_RESULT");
+      if (attempt.data.status !== "succeeded")
+        throw new OptimizationResultError("ATTEMPT_NOT_SUCCEEDED");
+      const snapshot = await verifyFrozenInput({
+        benchmarkCaseId,
+        distanceMatrixId,
+        expectedInputHash: inputHash,
+        expectedMatrixHash: matrixHash,
+      });
+      const { metrics, routePoints } = attempt.data;
+      const pointCount = snapshot.nodeOrder.length;
+      if (metrics.customerCount !== pointCount - 1)
+        throw new OptimizationResultError("CORRUPT_RESULT");
+      function verifyRoute(points: typeof routePoints) {
+        return points.map((point, index) => {
+          const expected =
+            index === 0
+              ? null
+              : snapshot.matrix[points[index - 1].nodeIndex][point.nodeIndex];
+          if (point.distanceFromPreviousM !== expected)
+            throw new OptimizationResultError("CORRUPT_RESULT");
+          return point.nodeIndex;
+        });
+      }
+      const baseline = verifyRoute(routePoints.slice(0, pointCount + 1));
+      const hybrid = verifyRoute(routePoints.slice(pointCount + 1));
+      return {
+        experimentId,
+        requestId,
+        attemptId,
+        benchmarkCaseId,
+        distanceMatrixId,
+        inputHash,
+        matrixHash,
+        points: [...snapshot.nodeOrder],
+        routes: { baseline, hybrid },
+        geometryUnavailable: snapshot.provenance.actualProvider
+          ? "DISABLED"
+          : "PROVENANCE_UNAVAILABLE",
+      };
     },
 
     async recoverAttempt(rawExperimentId: unknown, rawRequestId: unknown) {

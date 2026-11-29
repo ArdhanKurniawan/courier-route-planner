@@ -113,6 +113,11 @@ export type OsrmRouteGeometry = Readonly<{
   dataVersion: string | null;
 }>;
 
+type RouteInput = Pick<
+  OsrmTable,
+  "baseUrl" | "profile" | "nodes" | "sources" | "destinations"
+>;
+
 type Options = {
   baseUrl: string;
   profile: string;
@@ -340,14 +345,14 @@ export function createOsrmClient({
     },
 
     async getRouteGeometry(
-      table: OsrmTable,
+      input: RouteInput,
       route: Route,
       signal?: AbortSignal,
     ): Promise<OsrmRouteGeometry> {
-      if (table.baseUrl !== providerBase || table.profile !== profile)
+      if (input.baseUrl !== providerBase || input.profile !== profile)
         throw new OsrmError("INVALID_INPUT", "route");
       const indices = [...route];
-      const nodes = routeNodes(table.nodes, indices);
+      const nodes = routeNodes(input.nodes, indices);
       const payload = await request("route", nodes, routeOptions, signal);
       const parsed = routeResponse.safeParse(payload);
       if (!parsed.success) throw new OsrmError("INVALID_GEOMETRY", "route");
@@ -357,8 +362,8 @@ export function createOsrmClient({
       for (const [index, point] of waypoints.entries()) {
         const originalIndex = indices[index];
         if (
-          !samePosition(point.location, table.sources[originalIndex].location) &&
-          !samePosition(point.location, table.destinations[originalIndex].location)
+          !samePosition(point.location, input.sources[originalIndex].location) &&
+          !samePosition(point.location, input.destinations[originalIndex].location)
         ) throw new OsrmError("WAYPOINT_MISMATCH", "route");
       }
       const { coordinates } = geometry;

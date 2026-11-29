@@ -1,4 +1,5 @@
 import type { StoredExperimentAttempt } from "@/lib/validation/optimization-result";
+import OptimizationRouteVisualization from "./optimization-route-visualization";
 
 const number = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 3 });
 const percentage = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 6 });
@@ -98,6 +99,7 @@ export default function OptimizationResult({
               </div>
             ))}
           </dl>
+          <OptimizationRouteVisualization attempt={result} />
         </>
       )}
     </section>

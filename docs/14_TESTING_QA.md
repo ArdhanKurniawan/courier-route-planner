@@ -510,3 +510,15 @@ Jika sesi berakhir sebelum attempt diterima, UI mempertahankan eksperimen tersim
 Fixture sintetis dipakai dalam pengujian offline dengan repository mock. [Tes API dan solver](../tests/unit/optimization-api-flow.test.ts) mencakup matriks berarah NN 27 m, Hybrid 24 m, replay, readback, dan penolakan snapshot yang salah. [Tes UI](../tests/unit/optimization-ui.test.tsx) memeriksa tampilan metrik, kondisi tanpa matriks, conflict, sesi kedaluwarsa, dan recovery tanpa mengulang mutasi.
 
 **OFFLINE PASS.** Validasi final mencatat 113/113 focused tests, 1.473/1.473 unit dan component tests, ESLint, typecheck setelah build, dan `db:check` lulus. Build Turbopack lulus dengan CSS font mock. Browser visual **NOT TESTED**.
+
+## 28. Phase 6D Visualisasi rute frozen
+
+Visualisasi `/optimization` hanya tersedia untuk attempt sukses yang telah tersimpan. Endpoint admin `GET /api/experiments/[id]/attempts/[requestId]/visualization` memakai `private, no-store` dan menerima identitas attempt melalui path. Server memeriksa relasi experiment/attempt/Benchmark Case/Distance Matrix, hash, node order, closed tour, dan biaya leg berarah termasuk leg kembali ke Depot.
+
+Tombol **Tampilkan visualisasi rute** membaca snapshot untuk peta Leaflet. Toggle NN dan Hybrid memakai peta yang sama, koordinat asli snapshot, marker Depot `D` dan nomor kunjungan. Garis lurus dilabeli sebagai ilustrasi urutan. Peta snapshot tidak memuat tile, dan kunjungan pada titik berimpit tetap tercantum di daftar. Angka biaya, perbaikan, dan waktu `operational-demo` tetap berasal dari hasil tersimpan. Pembukaan dan pergantian rute tidak menjalankan solver atau menyimpan data.
+
+Kontrak Route diuji offline dengan transport berkuota yang diinjeksi. Kontrak mengikat provider dan profil yang tercatat, membatasi waypoint termasuk Depot kembali, dan memeriksa geometri terhadap snapped waypoints yang dibekukan. Runtime visualisasi hanya membaca snapshot dan menampilkan status geometri tidak tersedia. Aktivasi memerlukan capability Route, reservasi kuota yang dibatasi waktu, dan persetujuan terpisah untuk provider yang sesuai. Graf jalan dapat berubah setelah matriks dibekukan.
+
+**OFFLINE PASS.** 209/209 focused tests dan 1.502/1.502 tests lulus. ESLint, build Turbopack dengan CSS font mock, typecheck setelah build, dan `db:check` lulus. Bukti mencakup [integritas API](../tests/unit/optimization-visualization-api.test.ts), [kontrak Route mock](../tests/unit/frozen-route-geometry.test.ts), dan [regresi Leaflet dan respons usang](../tests/unit/optimization-route-visualization.test.tsx).
+
+Live Result Persistence Acceptance dan acceptance OSRM matrix/geometri tetap **PENDING**. Live Distance Matrix generation tetap **DISABLED**. Browser visual **NOT TESTED**.
