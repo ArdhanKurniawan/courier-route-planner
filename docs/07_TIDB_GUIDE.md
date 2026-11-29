@@ -168,3 +168,42 @@ Gunakan explain hanya saat ada evidence query lambat.
 - pagination result history;
 - simpan frozen OSRM distance matrix sekali sebagai immutable snapshot dan referensikan dari experiments; jangan request/recompute matrix untuk setiap run karena road network dapat berubah (lihat [docs/34](34_OSRM_DISTANCE_CONTRACT.md));
 - batasi export/run abuse dengan auth dan server validation.
+
+## 11. Formal experiment storage — Phase 6E.3A
+
+### Driver dan encoding yang direkomendasikan
+
+Pakai `createDatabase` dengan HTTP SDK `@tidbcloud/serverless` **0.3.0** dan Drizzle **0.45.3**. Keduanya telah diperiksa dari dependency terpasang dan diuji dengan `fetch` yang diinjeksi. `MySqlDialect` menghasilkan placeholder dan parameter. HTTP SDK menggantinya secara lokal dan mengirim satu JSON `{query}` per request. `Uint8Array` serta `Buffer` menjadi literal `0x…` dengan dua digit per byte. Bind `Uint8Array` pada insert `MEDIUMBLOB` dan pertahankan query template tetap. Gunakan label, UUID, hash dan timestamp tervalidasi serta angka terbatas. Bentuk JSON ringkasan dari counter yang telah diverifikasi. Jangan memberi JSONL mentah atau teks operator ke interpolasi literal SQL. Username dan password fixture hanya dipakai di mock. [Kontrak HTTP SDK](https://docs.pingcap.com/tidbcloud/serverless-driver-config/) · [Literal biner TiDB](https://docs.pingcap.com/tidbcloud/literal-values/)
+
+Untuk readback, proyeksikan `CAST(HEX(payload) AS CHAR)` setelah memeriksa `OCTET_LENGTH` di server. Pengujian SDK menunjukkan BLOB native berformat hex valid didecode menjadi `Uint8Array`. Pada input rusak, decoder yang sama dapat mengubah pasangan `GG` menjadi byte nol dan mengabaikan nibble terakhir. Validasi string ASCII hex, panjang dan digest pada codec sebelum mempercayai hasil baca. `UNHEX` dengan parameter teks hex tervalidasi adalah pilihan yang terdokumentasi, tetapi bind `Uint8Array` menghasilkan literal biner langsung pada versi yang diuji. BIGINT dan `lastInsertId` dikembalikan sebagai string desimal dalam fixture. Pertahankan presisinya. [Fungsi string TiDB](https://docs.pingcap.com/tidbcloud/string-functions/) · [Tes driver](../tests/unit/formal-storage-driver.test.ts)
+
+Proyeksikan juga ordinal dan counter yang disimpan sebagai `CAST(… AS CHAR)`, lalu validasi desimal kanonis serta batas sebelum konversi. Guard HTTP existing memeriksa `INT` dan `UNSIGNED INT`. Field `UNSIGNED SMALLINT` dengan nilai mock `1junk` tetap diconvert SDK menjadi `1` lewat decoder bawaan. Proyeksi teks mempertahankan input rusak sehingga validator menolaknya tanpa perubahan pada guard bersama.
+
+`mysql2` **3.24.5** juga terpasang. Formatter `query` menghasilkan `X'…'` untuk `Buffer`. Source `.execute` menulis parameter `Buffer` sebagai BLOB length-coded dan parser mode binary membaca kolom dengan binary charset sebagai `Buffer`. Ini memberi opsi TCP dengan overhead encoding lebih rendah melalui prepared statements. Jalur Dummy Generator existing memakai `.query`, verifikasi TLS/hostname, dan guard identitas/grant khusus. Jangan mewarisi scope kredensial dummy. Pertahankan HTTP sebagai pilihan pertama untuk menghindari jalur koneksi baru, dengan TCP sebagai opsi review jika acceptance HTTP menunjukkan batas nyata. [Dokumentasi prepared statements mysql2](https://sidorares.github.io/node-mysql2/docs/documentation/prepared-statements)
+
+### Beban dan batas yang perlu diverifikasi
+
+Untuk 12 MiB mentah, 96 chunk dan 64 dataset references, angka di bawah berasal dari request SDK dan respons mock tanpa kompresi. Header HTTP, TLS, gateway, indeks dan overhead KV tidak masuk hitungan body tersebut.
+
+| Ukuran atau operasi | Bukti offline |
+|---|---:|
+| Payload BLOB mentah yang akan disimpan | 12.582.912 byte ditambah metadata dan indeks |
+| Literal hex payload per chunk | 262.144 digit hex ditambah awalan `0x` |
+| SQL insert chunk terbesar pada fixture | 262.261 byte |
+| JSON request body insert chunk terbesar | 262.273 byte |
+| Seluruh 96 body insert chunk | 25.178.198 byte |
+| Body insert 64 dataset references | 18.530 byte |
+| Respons mock empat chunk terbesar | 1.048.738 byte |
+| Seluruh 24 respons mock baca chunk | 25.169.702 byte |
+| Baris ditulis per transaksi maksimum | 161 baris, terdiri atas satu header, 64 dataset dan 96 chunk |
+| Request HTTP model maksimum | 127, terdiri atas 126 dalam sesi transaksi dan satu konfirmasi metadata independen |
+
+Ke-126 request mencakup `BEGIN`, insert header, satu insert multi-row dataset, 96 insert chunk, dua baca metadata/referensi, 24 baca halaman, dan `COMMIT`. Sentinel pada halaman terakhir dapat mengembalikan baris kelima jika storage rusak. Dengan proyeksi panjang yang dibatasi, bagian hex respons tersebut tetap maksimal 1,25 MiB. Estimasi alur aplikasi menambah satu lookup awal dan hingga 128 lookup snapshot di luar transaksi, menjadi sekitar 256 request pada jalur maksimum dengan konfirmasi metadata. Readback independen penuh menambah hingga 25 request setelah lookup header, menjadi sekitar 281 pada jalur tersebut. Estimasi ini belum mencakup preflight tambahan yang mungkin dibutuhkan. Penyimpanan logis mencakup payload, metadata, dan indeks. Overhead baris, key, secondary index, transaksi TiKV, kompresi dan RU perlu diukur sendiri.
+
+`createDatabase` tetap membatasi tiap request ke 5.000 ms, dengan debug nonaktif. Batas per request tidak menetapkan durasi satu batch. Dokumen Starter mencantumkan transaksi hingga 30 menit serta kuota gratis MySQL-compatible yang memenuhi syarat sebesar 5 GiB row storage dan 50 juta RU/bulan. HTTP SDK Preview mendokumentasikan satu statement per request dan maksimum 10.000 row per query. Dokumen TiDB Self-Managed v8.1 mencatat default 6 MiB per entry, 100 MiB total KV per transaksi, dan paket MySQL 64 MiB. Dokumen Cloud mencantumkan `max_allowed_packet` read-only untuk Starter. Nilai Self-Managed hanya pembanding desain. Batas HTTP gateway aktual, packet, entry, transaksi, RU, latensi dan round-trip biner instance Testing tetap **NOT VERIFIED**. [Batas Starter](https://docs.pingcap.com/tidbcloud/serverless-limitations/) · [Batas HTTP SDK](https://docs.pingcap.com/tidbcloud/serverless-driver-config/#limitations) · [Default Self-Managed](https://docs.pingcap.com/tidb/v8.1/tidb-configuration-file/) · [Variabel Cloud](https://docs.pingcap.com/tidbcloud/limited-sql-features-tidb-x/)
+
+### Pengujian sesi dan acceptance berikutnya
+
+Mock terhadap SDK aktual menunjukkan `BEGIN` mengirim isolation `REPEATABLE READ`, token `TiDB-Session` dapat berganti dan dipakai pada statement berikutnya, error HTTP membawa `DatabaseError.details`, dan response tanpa token mengosongkan sesi SDK. `createDatabase` menolak bentuk hasil SELECT yang invalid. `COMMIT` memakai SDK tanpa `fullResult`, sehingga response `{}` dengan token dapat tampak sukses. Siklus mock memakai konfirmasi pada sesi independen bahkan setelah ACK diterima. Model juga mencakup duplicate key, rollback terkonfirmasi, ACK atau token hilang, commit ambigu, digest yang bertentangan, serta chunk hilang, rusak, dan berlebih. Bukti positif readback memerlukan eksekusi dan digest yang cocok. Fase implementasi fisik harus memverifikasi proyeksi dan byte sebelum menyatakan replay atau recovery berhasil. [Rancangan transaksi](08_DATABASE_DESIGN.md#16-proposal-persistence-eksperimen-formal-phase-6e2)
+
+**6E.3C hanya setelah approval live Testing dan review migration `0007`.** Gunakan target terisolasi dan data acceptance nonriset, dengan jalur pemulihan sesuai runner. Verifikasi kolasi serta FK, round-trip byte lintas batas chunk berisi Unicode/CRLF dan tail, visibilitas atomik dari sesi kedua, ukuran/mutilasi chunk, replay identik dan parallel conflict. Mulai dengan artefak kecil, lanjutkan 128 KiB + 1, lalu mendekati 12 MiB hanya dalam anggaran yang disetujui. Ukur waktu/rate, batas respons dan request, RU, dan readback/digest keseluruhan. Uji rollback terkontrol dan rekonsiliasi jika outcome ambigu. Fault injection live untuk commit/rollback memerlukan persetujuan tambahan. Jika kapasitas maksimum gagal, hentikan aktivasi dan setujui cap operator lebih rendah atau evaluasi jalur TCP sebelum mencoba ulang.

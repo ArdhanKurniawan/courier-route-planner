@@ -538,3 +538,11 @@ Live Result Persistence Acceptance dan acceptance OSRM matrix/geometri tetap **P
 **OFFLINE PASS.** Validasi akhir mencatat 273/273 focused tests dan 1.543/1.543 tes offline melalui Vitest dengan `envDir: false`, serta ESLint, `db:check`, build Turbopack dengan mock CSS font dan post-build typecheck. Smoke CLI tetap menolak bundle invalid dengan exit code 2. Dua putaran awal Vitest memakai loader env default Vite yang bisa membaca file lokal. Output tes tidak menampilkan nilai env.
 
 Histori dan append diuji dengan repository mock. Repository fisik, import durabel dan verifikasi browser visual belum tersedia pada tahap ini. Live Result Persistence Acceptance, acceptance OSRM, dan evaluasi akademik tetap **PENDING**. [Rancangan persistence](08_DATABASE_DESIGN.md#16-proposal-persistence-eksperimen-formal-phase-6e2)
+
+## 31. Phase 6E.3A Formal storage feasibility
+
+[Tes codec](../tests/unit/formal-artifact-storage.test.ts) mencakup 128 KiB, batas ditambah satu byte, UTF-8 lintas chunk, LF/CRLF, tail, 12 MiB dan overflow, penyalinan byte, urutan, panjang dan SHA-256. [Tes driver](../tests/unit/formal-storage-driver.test.ts) memuat versi dependency terpasang dan menggunakan `fetch` mock untuk memeriksa payload, decoding, token sesi, ACK, readback dan hasil ambigu. Angka ukuran mengukur byte yang diserialisasi tanpa koneksi jaringan TiDB. Model respons mock tidak menetapkan kapasitas atau durabilitas TiDB. [Rincian driver](07_TIDB_GUIDE.md#11-formal-experiment-storage--phase-6e3a)
+
+Focused suite lulus 196/196 dan full suite serial lulus 1.575/1.575 dengan Vitest `envDir: false`. ESLint, `db:check` offline, build Turbopack dengan mock CSS font, dan typecheck setelah build lulus. Tes UI Distance Matrix existing sempat gagal pada putaran paralel karena dua alert setelah remount. File tersebut lulus tiga kali saat dijalankan sendiri dan lulus pada full suite serial. Implementasi UI dan fixture existing tetap utuh.
+
+Repository dan migration `0007` masih proposal. Save History tetap nonaktif. Round-trip byte fisik, kapasitas, atomicity lintas sesi, dan recovery live **NOT VERIFIED**. Live Result Persistence Acceptance, penerimaan provider dan evaluasi akademik tetap **PENDING**.
