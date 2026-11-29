@@ -131,6 +131,14 @@ Repository port mendefinisikan append yang atomik dan recovery read-only. Replay
 
 Phase 6E.3A merekomendasikan local operator import sebagai jalur pertama setelah repository fisik dan acceptance Testing disetujui. File 12 MiB tetap bisa dipreview di browser. Vercel Functions mendokumentasikan batas default 4,5 MB untuk request dan respons biasa. Public Beta 20 MiB berlaku untuk request masuk pada runtime yang memenuhi syarat, Fluid Compute, Performance 4 GB di Pro/Enterprise, dan opt-in. Konfigurasi repo tidak membuktikan beta aktif. Upload admin kelak hanya layak dengan cap konservatif yang mencakup overhead, misalnya maksimal 4.000.000 byte total body setelah kapasitas diverifikasi. Untuk web history, ambil proyeksi dan halaman detail. Sediakan pemeriksaan file ukuran penuh melalui jalur operator tanpa mengembalikan seluruh JSONL dalam respons JSON Vercel. Save History tetap nonaktif. [Batas Functions](https://vercel.com/docs/functions/limitations#request-body-size) · [Error payload](https://vercel.com/docs/errors/function_payload_too_large) · [Syarat beta](https://vercel.com/changelog/vercel-functions-now-support-request-bodies-up-to-20mib)
 
+Phase 6E.3B menyediakan validasi offline melalui Node.js 24 untuk satu file JSONL privat lokal. Output terbatas pada identitas batch, digest, panjang, status dan hitungan. Evidence `preliminary` berlaku pada validasi artefak. Perintah `import --target testing` dan `readback --target testing` tetap mengembalikan `ACTIVATION_DISABLED` sampai adapter aplikasi Testing direview dan diotorisasi. Script tidak memuat file environment atau membuka koneksi DB. [Jalur operator](../scripts/import-formal-benchmark.mjs)
+
+Ketika adapter direview, impor memerlukan input file eksplisit dan pemulihan memerlukan dua komponen execution key, `--batch` dan `--environment-ref`. Konfigurasi DB harus khusus akun aplikasi `courier_route_planner_testing`, dengan resource dan endpoint Testing terverifikasi. Jangan memakai credential migrator atau fallback konfigurasi Development/Production. Import memakai service validasi existing dan readback tidak mengulangi append.
+
+```sh
+rtk proxy node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-transform-types scripts/import-formal-benchmark.mjs validate --input "<hasil-privat.jsonl>"
+```
+
 ## 11. Scientific reporting and historical protocol
 
 Klaim empiris mengikuti evidence, seperti perbaikan yang benar-benar diamati pada satu ukuran dataset. Research gap, RQ, jumlah dataset, repetisi, warm-up, dan metode statistik memerlukan validasi akademik sebelum evaluasi formal.

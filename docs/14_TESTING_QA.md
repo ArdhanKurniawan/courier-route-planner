@@ -546,3 +546,12 @@ Histori dan append diuji dengan repository mock. Repository fisik, import durabe
 Focused suite lulus 196/196 dan full suite serial lulus 1.575/1.575 dengan Vitest `envDir: false`. ESLint, `db:check` offline, build Turbopack dengan mock CSS font, dan typecheck setelah build lulus. Tes UI Distance Matrix existing sempat gagal pada putaran paralel karena dua alert setelah remount. File tersebut lulus tiga kali saat dijalankan sendiri dan lulus pada full suite serial. Implementasi UI dan fixture existing tetap utuh.
 
 Repository dan migration `0007` masih proposal. Save History tetap nonaktif. Round-trip byte fisik, kapasitas, atomicity lintas sesi, dan recovery live **NOT VERIFIED**. Live Result Persistence Acceptance, penerimaan provider dan evaluasi akademik tetap **PENDING**.
+
+
+## 32. Phase 6E.3B Physical formal experiment storage
+
+Migration `0007_formal_experiment_storage.sql` **PREPARED, NOT APPLIED**. Verifikasi offline mencakup DDL additive dan hasil mock runner dengan hanya `0007` pending, tidak ada DDL ulang jika sudah tercatat, dan ACK ledger hilang tanpa retry. Schema check memeriksa PK, collation ASCII binary, indeks child, FK RESTRICT, serta SQL dan snapshot historis. [Desain penyimpanan](08_DATABASE_DESIGN.md#16-proposal-persistence-eksperimen-formal-phase-6e2)
+
+Repository diuji memakai HTTP SDK terpasang dan transport tiruan. Tes mencakup byte asli CRLF/UTF-8/tail, posisinya lintas chunk, BIGINT tanpa konversi ke number, ukuran 128 KiB + 1 dan 12 MiB, proyeksi histori tanpa payload, korupsi metadata/referensi/payload, batas halaman, rollback dan outcome ambigu, serta konfirmasi commit dan replay dengan readback penuh. CLI diuji lewat Node.js 24 dengan file sementara. Validasi mencetak ringkasan preliminary dan kedua jalur live tetap diblokir. [Beban mock dan urutan acceptance](07_TIDB_GUIDE.md#12-formal-experiment-repository--phase-6e3b)
+
+Round-trip fisik, visibilitas dan durabilitas transaksi, kapasitas instance, latensi, RU dan batas gateway masih NOT VERIFIED. Apply migration Testing dan live storage acceptance memerlukan persetujuan terpisah. Operational Live Result Persistence Acceptance, formal live import, frozen OSRM input sungguhan, dan persetujuan akademik tetap pending.

@@ -10,6 +10,7 @@ import {
   json,
   mysqlTable,
   primaryKey,
+  smallint,
   text,
   uniqueIndex,
   varchar,
@@ -370,5 +371,97 @@ export const experimentRoutePoints = mysqlTable(
     })
       .onDelete("restrict")
       .onUpdate("restrict"),
+  ],
+);
+
+// Formal artifacts use case-sensitive ASCII identities and keep their exact bytes.
+const asciiLabel = customType<{ data: string }>({
+  dataType: () => "varchar(64) CHARACTER SET ascii COLLATE ascii_bin",
+});
+const asciiUuid = customType<{ data: string }>({
+  dataType: () => "char(36) CHARACTER SET ascii COLLATE ascii_bin",
+});
+const asciiDigest = customType<{ data: string }>({
+  dataType: () => "char(64) CHARACTER SET ascii COLLATE ascii_bin",
+});
+const formalPayload = customType<{ data: Uint8Array }>({
+  dataType: () => "mediumblob",
+});
+
+export const formalExperimentBatches = mysqlTable(
+  "formal_experiment_batches",
+  {
+    id: bigint("id", { mode: "bigint" }).autoincrement().primaryKey(),
+    batchId: asciiLabel("batch_id").notNull(),
+    environmentRef: asciiUuid("environment_ref").notNull(),
+    artifactSha256: asciiDigest("artifact_sha256").notNull(),
+    recordVersion: varchar("record_version", { length: 64 }).notNull(),
+    byteCount: int("artifact_byte_count", { unsigned: true }).notNull(),
+    chunkCount: smallint("chunk_count", { unsigned: true }).notNull(),
+    observedRecords: smallint("observed_record_count", { unsigned: true }).notNull(),
+    tailBytes: int("tail_byte_count", { unsigned: true }).notNull(),
+    status: varchar("status", {
+      length: 16,
+      enum: ["complete", "interrupted", "partial"],
+    }).notNull(),
+    startedAt: datetime("started_at", { mode: "string", fsp: 3 }).notNull(),
+    completedAt: datetime("completed_at", { mode: "string", fsp: 3 }),
+    importedAt: datetime("imported_at", { mode: "string", fsp: 3 }).notNull(),
+    summary: json("summary_json").notNull(),
+  },
+  (table) => [
+    uniqueIndex("formal_batches_execution_unique").on(table.batchId, table.environmentRef),
+  ],
+);
+
+export const formalExperimentBatchDatasets = mysqlTable(
+  "formal_experiment_batch_datasets",
+  {
+    batchPk: bigint("batch_pk", { mode: "bigint" }).notNull(),
+    ordinal: smallint("dataset_ordinal", { unsigned: true }).notNull(),
+    datasetId: asciiLabel("dataset_id").notNull(),
+    role: varchar("role", { length: 16, enum: ["pilot", "evaluation"] }).notNull(),
+    benchmarkCaseId: bigint("benchmark_case_id", { mode: "bigint" }).notNull(),
+    distanceMatrixId: bigint("distance_matrix_id", { mode: "bigint" }).notNull(),
+    inputHash: asciiDigest("input_hash").notNull(),
+    matrixHash: asciiDigest("matrix_hash").notNull(),
+  },
+  (table) => [
+    primaryKey({ name: "formal_datasets_pk", columns: [table.batchPk, table.ordinal] }),
+    uniqueIndex("formal_datasets_identity_unique").on(table.batchPk, table.datasetId),
+    index("formal_datasets_case_idx").on(table.benchmarkCaseId),
+    index("formal_datasets_matrix_idx").on(table.distanceMatrixId),
+    foreignKey({
+      name: "formal_datasets_batch_fk",
+      columns: [table.batchPk],
+      foreignColumns: [formalExperimentBatches.id],
+    }).onDelete("restrict").onUpdate("restrict"),
+    foreignKey({
+      name: "formal_datasets_case_fk",
+      columns: [table.benchmarkCaseId],
+      foreignColumns: [benchmarkCases.id],
+    }).onDelete("restrict").onUpdate("restrict"),
+    foreignKey({
+      name: "formal_datasets_matrix_fk",
+      columns: [table.distanceMatrixId],
+      foreignColumns: [distanceMatrices.id],
+    }).onDelete("restrict").onUpdate("restrict"),
+  ],
+);
+
+export const formalExperimentArtifactChunks = mysqlTable(
+  "formal_experiment_artifact_chunks",
+  {
+    batchPk: bigint("batch_pk", { mode: "bigint" }).notNull(),
+    ordinal: smallint("chunk_ordinal", { unsigned: true }).notNull(),
+    payload: formalPayload("payload").notNull(),
+  },
+  (table) => [
+    primaryKey({ name: "formal_chunks_pk", columns: [table.batchPk, table.ordinal] }),
+    foreignKey({
+      name: "formal_chunks_batch_fk",
+      columns: [table.batchPk],
+      foreignColumns: [formalExperimentBatches.id],
+    }).onDelete("restrict").onUpdate("restrict"),
   ],
 );
