@@ -105,7 +105,7 @@ function storedRow(snapshot: ReturnType<typeof buildSnapshot>) {
   };
 }
 
-function connect(replies: (object | Error)[]) {
+function connect(replies: (object | ((query: string) => object))[]) {
   const requests: { query: string; session: string | null }[] = [];
   const transport = vi.fn<DatabaseFetch>(async (_url, init) => {
     const { query } = JSON.parse(init!.body);
@@ -113,8 +113,9 @@ function connect(replies: (object | Error)[]) {
       query,
       session: new Headers(init!.headers).get("TiDB-Session"),
     });
-    const reply = replies.shift();
-    if (!reply) throw new Error("Unexpected SQL in offline fixture");
+    const next = replies.shift();
+    if (!next) throw new Error("Unexpected SQL in offline fixture");
+    const reply = typeof next === "function" ? next(query) : next;
     if (reply instanceof Error) throw reply;
     if (reply instanceof Response) return reply;
     return Response.json(reply, {
@@ -330,6 +331,77 @@ describe("Distance Matrix persistence over the TiDB HTTP adapter", () => {
       code: "UNAVAILABLE",
       message: expect.not.stringContaining("Synthetic private detail"),
     });
+  });
+
+  it("projects the physical provenance JSON column into the history page alias", async () => {
+    const matrixHash = "b".repeat(64);
+    const justRouting = {
+      ...summary(matrixHash, "9007199254740999"),
+      actualProvider: "just-routing",
+    };
+    const osrmPlus = {
+      ...summary(matrixHash, "9007199254740998"),
+      actualProvider: "osrm-plus",
+    };
+    const legacy = summary(matrixHash);
+    const innerProjection =
+      /endpoint,\s*`distance_matrices`\.`provenance_json`\s+AS\s+provenance,\s*point_count/iu;
+    const outerProjection =
+      /JSON_UNQUOTE\(JSON_EXTRACT\(page\.provenance,\s*'\$\.actualProvider'\)\)/u;
+    const { repository, requests } = connect([
+      (query: string) => {
+        if (!innerProjection.test(query) || !outerProjection.test(query)) {
+          return Response.json(
+            { code: "ER_BAD_FIELD_ERROR", message: "Invalid history projection" },
+            { status: 400 },
+          );
+        }
+        return wire("summary", [
+          { ...justRouting, endpoint: "https://api.justrouting.tech/" },
+          { ...osrmPlus, endpoint: "https://api.osrmplus.com/" },
+          { ...legacy, endpoint: "https://osrm.example.test/", actualProvider: null },
+        ]);
+      },
+    ]);
+
+    const result = repository.list(benchmarkCaseId, { limit: 3 });
+    await result.catch(() => {}); // Inspect the SQL even when the transport rejects it.
+    expect(requests).toHaveLength(1);
+    expect(requests[0].query).toMatch(innerProjection);
+    expect(requests[0].query).toMatch(outerProjection);
+    await expect(result).resolves.toEqual({
+      data: [justRouting, osrmPlus, legacy].map((row) => ({ ...row, generatedAt })),
+      nextCursor: null,
+    });
+  });
+
+  it("rejects a history row with a mismatched provider endpoint as corrupt", async () => {
+    const { repository } = connect([
+      wire("summary", [{
+        ...summary("b".repeat(64)),
+        endpoint: "https://api.osrmplus.com/",
+        actualProvider: "just-routing",
+      }]),
+    ]);
+
+    await expect(repository.list(benchmarkCaseId, { limit: 1 }))
+      .rejects.toMatchObject({ code: "CORRUPT_MATRIX" });
+  });
+
+  it("reports a failed history SQL response as unavailable", async () => {
+    const { repository, requests } = connect([
+      Response.json(
+        { code: "ER_TABLEACCESS_DENIED_ERROR", message: "Synthetic database execution failure" },
+        { status: 400 },
+      ),
+    ]);
+
+    await expect(repository.list(benchmarkCaseId, { limit: 1 }))
+      .rejects.toMatchObject({
+        code: "UNAVAILABLE",
+        message: expect.not.stringContaining("Synthetic database execution failure"),
+      });
+    expect(requests).toHaveLength(1);
   });
 
   it("paginates scoped summary rows by descending exact IDs", async () => {
