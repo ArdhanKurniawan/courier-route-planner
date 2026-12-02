@@ -287,10 +287,13 @@ describe("Distance matrix on a stored Benchmark Case", () => {
     expect(postCalls()).toHaveLength(1);
   });
 
-  it("reloads a history error and reads the next stored history page", async () => {
+  it.each([
+    ["malformed history", () => history(true, [null])],
+    ["storage unavailable", () => error("UNAVAILABLE", 503)],
+  ])("fails closed on %s, then reloads and pages stored history", async (_reason, reply) => {
     fetcher
       .mockImplementationOnce(async () => data(storedCase))
-      .mockImplementationOnce(async () => history(true, [null]))
+      .mockImplementationOnce(async () => reply())
       .mockImplementationOnce(async () =>
         Response.json({
           data: [summary],
@@ -304,9 +307,15 @@ describe("Distance matrix on a stored Benchmark Case", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Riwayat distance matrix belum dapat dimuat.",
     );
+    expect(await generateButton()).toBeDisabled();
+    expect(screen.queryByText("Belum ada distance matrix.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Pembuatan distance matrix dinonaktifkan.")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Muat ulang riwayat matriks" }));
     fireEvent.click(await screen.findByRole("button", { name: "Matriks berikutnya" }));
     expect(await screen.findByText("Belum ada distance matrix.")).toBeInTheDocument();
+    expect(screen.getByText("Pembuatan distance matrix dinonaktifkan.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(await generateButton()).toBeDisabled();
     expect(fetcher.mock.calls[3][0]).toBe(historyUrl + "?after=" + matrixId);
     expect(postCalls()).toHaveLength(0);
   });

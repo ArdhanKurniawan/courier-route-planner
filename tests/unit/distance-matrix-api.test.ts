@@ -423,6 +423,36 @@ describe("Distance Matrix admin API", () => {
     expect(mocks.append).not.toHaveBeenCalled();
   });
 
+  it("returns an empty history while generation is disabled", async () => {
+    mocks.config.mockReturnValue([]);
+
+    const response = await GET(get(), caseContext);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(await response.json()).toEqual({
+      data: [],
+      nextCursor: null,
+      generationAvailable: false,
+    });
+    expect(mocks.generate).not.toHaveBeenCalled();
+    expect(mocks.bindSelection).not.toHaveBeenCalled();
+  });
+
+  it("reports an unavailable history query instead of an empty history", async () => {
+    mocks.config.mockReturnValue([]);
+    mocks.list.mockRejectedValueOnce(new DistanceMatrixError("UNAVAILABLE"));
+
+    const response = await GET(get(), caseContext);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      error: {
+        code: "UNAVAILABLE",
+        message: "Distance Matrix storage unavailable.",
+      },
+    });
+    expect(mocks.generate).not.toHaveBeenCalled();
+  });
+
   it("rejects an unreachable response before append and reports uncertainty without retry", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {

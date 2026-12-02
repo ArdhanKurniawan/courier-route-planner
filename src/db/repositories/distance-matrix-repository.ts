@@ -125,7 +125,8 @@ function selectHistory(benchmarkCaseId: string, query: DistanceMatrixQuery) {
     ) END AS CHAR) AS summary
     FROM (SELECT 1) anchor
     LEFT JOIN (
-      SELECT id, benchmark_case_id, provider, profile, endpoint, provenance, point_count,
+      SELECT id, benchmark_case_id, provider, profile, endpoint,
+             ${matrices.provenance} AS provenance, point_count,
              input_hash, matrix_hash, generated_at, zero_pair_count
       FROM ${matrices}
       WHERE benchmark_case_id = ${BigInt(depotId.parse(benchmarkCaseId))} ${cursor}
