@@ -169,38 +169,73 @@ describe("Distance matrix on a stored Benchmark Case", () => {
   });
 
   it("retains the research lock during read-only recovery after remount", async () => {
-    fetcher
-      .mockImplementationOnce(async () => data(storedCase))
-      .mockImplementationOnce(async () => history(true, [], ["just-routing", "osrm-plus"]))
-      .mockImplementationOnce(async () => error("STORE_UNKNOWN", 503))
-      .mockImplementationOnce(async () => data(storedCase))
-      .mockImplementationOnce(async () => history(false))
-      .mockImplementationOnce(async () => data({
-        ...storedMatrix,
-        provenance: { ...storedMatrix.provenance, actualProvider: "osrm-plus" },
-      }))
-      .mockImplementationOnce(async () => data({
-        ...storedMatrix,
-        provenance: { ...storedMatrix.provenance, actualProvider: "just-routing" },
-      }))
-      .mockImplementationOnce(async () => history(false));
+    const recoveryUrl = historyUrl + "?requestId=" + requestId;
+    const storageKey = `crp:pending-distance-matrix:${caseId}:${inputHash}`;
+    const pendingRequest = JSON.stringify({ requestId, lockedProvider: "just-routing" });
+    let remounted = false;
+    let recoveryReads = 0;
+    fetcher.mockImplementation(async (url, init) => {
+      const method = init?.method ?? "GET";
+      if (method === "GET" && url === detailUrl) return data(storedCase);
+      if (method === "GET" && url === historyUrl) {
+        if (!remounted) return history(true, [], ["just-routing", "osrm-plus"]);
+        return recoveryReads === 2
+          ? history(false, [{ ...summary, actualProvider: "just-routing" }])
+          : history(false);
+      }
+      if (method === "POST" && url === historyUrl && !remounted)
+        return error("STORE_UNKNOWN", 503);
+      if (method === "GET" && url === recoveryUrl && remounted && recoveryReads < 2) {
+        const actualProvider = ++recoveryReads === 1 ? "osrm-plus" : "just-routing";
+        return data({
+          ...storedMatrix,
+          provenance: { ...storedMatrix.provenance, actualProvider },
+        });
+      }
+      throw new Error(`Unexpected fetch in research recovery test: ${method} ${url}`);
+    });
     const page = render(<BenchmarkCaseDetail caseId={caseId} />);
     fireEvent.change(await screen.findByRole("combobox", { name: "Mode pembuatan" }), {
       target: { value: "just-routing" },
     });
     fireEvent.click(await generateButton());
-    expect(await screen.findByRole("alert")).toHaveTextContent(/hasil penyimpanan belum pasti/i);
+    expect(await screen.findByText(/hasil penyimpanan belum pasti/i)).toHaveAttribute("role", "alert");
+    expect(await generateButton()).toBeDisabled();
+    expect(window.sessionStorage.getItem(storageKey)).toBe(pendingRequest);
     page.unmount();
+    remounted = true;
     render(<BenchmarkCaseDetail caseId={caseId} />);
 
+    expect(await screen.findByText("Belum ada distance matrix.")).toBeInTheDocument();
+    expect(screen.getByText("Pembuatan distance matrix dinonaktifkan.")).toBeInTheDocument();
     const recover = await screen.findByRole("button", { name: "Periksa hasil pembuatan" });
     expect(screen.getByText(/request pembuatan riset.*Just Routing/i)).toBeInTheDocument();
     fireEvent.click(recover);
-    expect(await screen.findByRole("alert")).toHaveTextContent(/hasil belum dapat diperiksa/i);
+    expect(await screen.findByText(/hasil belum dapat diperiksa/i)).toHaveAttribute("role", "alert");
+    expect(screen.queryByText("Riwayat distance matrix belum dapat dimuat.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Distance matrix tersimpan.")).not.toBeInTheDocument();
+    expect(window.sessionStorage.getItem(storageKey)).toBe(pendingRequest);
     expect(await generateButton()).toBeDisabled();
     fireEvent.click(recover);
     expect(await screen.findByText("Distance matrix tersimpan.")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Lihat matriks #" + matrixId })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(postCalls()).toHaveLength(1);
+    expect(JSON.parse(String(postCalls()[0][1]?.body))).toEqual({
+      requestId,
+      expectedInputHash: inputHash,
+      selection: { mode: "research", provider: "just-routing" },
+    });
+    expect(fetcher.mock.calls.map(([url, init]) => `${init?.method ?? "GET"} ${url}`).sort()).toEqual([
+      `GET ${detailUrl}`,
+      `GET ${detailUrl}`,
+      `GET ${historyUrl}`,
+      `GET ${historyUrl}`,
+      `GET ${historyUrl}`,
+      `GET ${recoveryUrl}`,
+      `GET ${recoveryUrl}`,
+      `POST ${historyUrl}`,
+    ].sort());
     expect(window.sessionStorage.length).toBe(0);
   });
 
