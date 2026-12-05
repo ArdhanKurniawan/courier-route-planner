@@ -123,7 +123,7 @@ Import membaca `formal-benchmark-record/v1` dan plan `formal-benchmark-plan/v1`.
 
 `complete` berarti summary konsisten dan semua slot memiliki outcome, termasuk outcome gagal. `interrupted` memakai summary interupsi yang sah. Prefix tanpa summary berstatus `partial`. Parser mempertahankan record lengkap. `attempt-start` tanpa outcome ditandai `unknown`, sedangkan slot tanpa record mulai ditampilkan sebagai belum tercatat dimulai. Hanya baris terakhir tanpa newline yang masih merupakan prefix JSON valid boleh diperlakukan sebagai tail terpotong. Panjang byte tail dicatat dan byte aslinya ikut digest. Encoding invalid, record rusak, dan baris interior terpotong ditolak. Pencatatan berurutan dan digest membuktikan konsistensi artefak yang diterima. Durabilitas penulisan asli tetap bergantung pada mesin yang menghasilkan file.
 
-Admin bisa memilih file di `/experiments`, lalu menjalankan **Validasi file** untuk melihat preview awal, status batch, metadata lingkungan, hitungan per role dan attempt. File tidak diunggah. Penyimpanan dan histori persisten menunggu repository fisik. Histori operasional tetap ada di alur Run Optimization. Jika sebuah file gagal diverifikasi, pilih kembali artefak asli dan periksa pesan error. Konfirmasi konflik impor nanti memerlukan storage yang bisa dibaca.
+Admin bisa memilih file di `/experiments`, lalu menjalankan **Validasi file** untuk melihat preview awal, status batch, metadata lingkungan, hitungan per role dan attempt. File tidak diunggah. Repository fisik sudah tersedia di Testing, sementara Save History dan histori formal di web tetap nonaktif. Histori operasional tetap ada di alur Run Optimization. Jika sebuah file gagal diverifikasi, pilih kembali artefak asli dan periksa pesan error.
 
 Service server-side memakai port baca repository snapshot. Service membuktikan kepemilikan dan hash snapshot, kesesuaian provider/profil/opsi, provenance yang tercatat, serta closed tours dan biaya berarah. Rute NN diperiksa terhadap aturan greedy dan tie-break. Perbaikan, batas diagnostik, dan konsistensi antar attempt diperiksa tanpa menjalankan ulang solver. Metadata mesin, status Git, kondisi operator dan waktu komputasi merupakan laporan runner. Jam dinding tidak membuktikan ketepatan timer. Digest SHA-256 mengikat byte artefak yang diterima, termasuk tail. Keaslian sumber dan penerimaan ilmiah memerlukan bukti tersendiri.
 
@@ -131,13 +131,29 @@ Repository port mendefinisikan append yang atomik dan recovery read-only. Replay
 
 Phase 6E.3A merekomendasikan local operator import sebagai jalur pertama setelah repository fisik dan acceptance Testing disetujui. File 12 MiB tetap bisa dipreview di browser. Vercel Functions mendokumentasikan batas default 4,5 MB untuk request dan respons biasa. Public Beta 20 MiB berlaku untuk request masuk pada runtime yang memenuhi syarat, Fluid Compute, Performance 4 GB di Pro/Enterprise, dan opt-in. Konfigurasi repo tidak membuktikan beta aktif. Upload admin kelak hanya layak dengan cap konservatif yang mencakup overhead, misalnya maksimal 4.000.000 byte total body setelah kapasitas diverifikasi. Untuk web history, ambil proyeksi dan halaman detail. Sediakan pemeriksaan file ukuran penuh melalui jalur operator tanpa mengembalikan seluruh JSONL dalam respons JSON Vercel. Save History tetap nonaktif. [Batas Functions](https://vercel.com/docs/functions/limitations#request-body-size) · [Error payload](https://vercel.com/docs/errors/function_payload_too_large) · [Syarat beta](https://vercel.com/changelog/vercel-functions-now-support-request-bodies-up-to-20mib)
 
-Phase 6E.3B menyediakan validasi offline melalui Node.js 24 untuk satu file JSONL privat lokal. Output terbatas pada identitas batch, digest, panjang, status dan hitungan. Evidence `preliminary` berlaku pada validasi artefak. Perintah `import --target testing` dan `readback --target testing` tetap mengembalikan `ACTIVATION_DISABLED` sampai adapter aplikasi Testing direview dan diotorisasi. Script tidak memuat file environment atau membuka koneksi DB. [Jalur operator](../scripts/import-formal-benchmark.mjs)
+Phase 6E.3B menyediakan validasi offline melalui Node.js 24 untuk satu file JSONL privat lokal. Output terbatas pada identitas batch, digest, panjang, status dan hitungan. Evidence `preliminary` berlaku pada validasi artefak. Perintah `import --target testing` dan `readback --target testing` tetap mengembalikan `ACTIVATION_DISABLED`. Script tidak memuat file environment atau membuka koneksi DB. [Jalur operator](../scripts/import-formal-benchmark.mjs)
 
-Ketika adapter direview, impor memerlukan input file eksplisit dan pemulihan memerlukan dua komponen execution key, `--batch` dan `--environment-ref`. Konfigurasi DB harus khusus akun aplikasi `courier_route_planner_testing`, dengan resource dan endpoint Testing terverifikasi. Jangan memakai credential migrator atau fallback konfigurasi Development/Production. Import memakai service validasi existing dan readback tidak mengulangi append.
+Jika otoritas Windows independen sudah diverifikasi dan owner menyetujui aktivasi, rancangan impor akan memerlukan input file eksplisit. Pemulihan memerlukan kedua komponen execution key, `--batch` dan `--environment-ref`. Koneksi harus memakai akun aplikasi `courier_route_planner_testing` dengan resource dan endpoint Testing terverifikasi. Impor memakai service validasi existing dan readback tidak mengulangi append.
 
 ```sh
 rtk proxy node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-transform-types scripts/import-formal-benchmark.mjs validate --input "<hasil-privat.jsonl>"
 ```
+
+### Status penyimpanan formal dan aktivasi operator
+
+Acceptance Testing membuktikan penyimpanan dan readback untuk artefak yang diuji, termasuk 5 MiB, serta rekonsiliasi Batch #90001 tanpa write tambahan. Verifikasi live untuk konflik paralel `1062` dan kehilangan ACK COMMIT/ROLLBACK tetap pending. Persetujuan penundaan terbatas pada rancangan Testing dengan satu host, satu writer aktif, tanpa retry write, dan rekonsiliasi berdasarkan execution key yang sama. [Bukti acceptance dan batasnya](14_TESTING_QA.md#36-acceptance-penyimpanan-formal-di-testing)
+
+Windows trust bootstrap berstatus **BLOCKED**. Aktivasi operator memerlukan otoritas independen yang mengikat host, SID operator, dan executable sebelum proses pertama diluncurkan. Launcher native dan provisioning administrator berstatus **DEFERRED**. `import` dan `readback` publik tetap `ACTIVATION_DISABLED` dengan exit code 2 untuk target Testing. Parser offline tetap 12 MiB dan Save History web tetap nonaktif. Harness acceptance privat hanya untuk checkpoint yang diotorisasi.
+
+Batas usulan aktivasi mendatang adalah 5 MiB, satu sumber frozen, 100 slot terjadwal, 202 record lengkap, dan 40 chunk dengan satu writer global. Rancangan mengizinkan maksimal 120 request normal dan 30 pemulihan tanpa retry write otomatis. Batas usulan ini belum diberlakukan oleh CLI publik.
+
+Urutan pekerjaan berikutnya:
+
+1. Publikasikan bukti acceptance penyimpanan untuk direview.
+2. Tunggu Quality Gate dan persetujuan owner sebelum merge.
+3. Review dan desain Formal History read-only menggunakan artefak persisten yang sudah terverifikasi. Pertahankan jalur tulis nonaktif.
+4. Jadwalkan uji kapasitas provider 26×26 dan 51×51 serta pekerjaan Results, Analysis, dan Export berdasarkan dependensi dan approval masing-masing.
+5. Tinjau kembali otoritas Windows dan aktivasi CLI ketika dibutuhkan dan disetujui secara eksplisit.
 
 ### Pilot JustRouting dan urutan acceptance
 
@@ -148,8 +164,8 @@ Probe kontrak 11 titik pada 29 November 2026 mencapai **ADAPTER PASS** menurut f
 1. Setelah verifikasi gate dan approval aktivasi serta pilot Testing, buat satu matrix jalan **11 × 11** dalam Research Mode terkunci ke Just Routing. Verifikasi snapshot lewat readback berdasarkan Case, UUID, dan hash. Pakai dataset berlabel pilot terpisah dari evaluasi.
 2. Dengan approval terpisah, gunakan Case/Matrix genuine pada `/optimization` untuk Operational Live Result Persistence Acceptance. Periksa recovery experiment/attempt, hasil, dan rute yang direkomputasi dari matriks yang sama. Simpan timing dengan label `operational-demo`.
 3. Siapkan bundle JSON privat dari detail Benchmark Case dan Distance Matrix tepercaya. Jalankan `run-formal-benchmark.mjs` di Node.js lokal dengan dataset `role: "pilot"` dan repetisi acceptance minimal yang mendapat approval. Usulan satu repetisi, tanpa warm-up, hanya untuk membuktikan alur. Simpan artefak JSONL asli dan jalankan validasi preliminary. Catat lingkungan dan provenance aktual.
-4. Setelah approval live storage acceptance, gunakan jalur operator Testing terisolasi untuk artefak valid dan source refs tepercaya melalui service/repository. Verifikasi byte/digest, replay, konflik, dan readback independen. Aktivasi operator CLI reguler dan web history menunggu bukti ini serta approval tersendiri. Save History tetap nonaktif.
-5. Uji ukuran kapasitas penyimpanan secara bertahap dengan data nonriset dan anggaran terpisah, termasuk 128 KiB + 1 dan mendekati 12 MiB. Matriks 11 × 11 hanya mencakup satu pilot kecil. Uji teknis 26 × 26 dan 51 × 51 mengikuti approval masing-masing sebelum evaluasi akademik.
+4. Acceptance penyimpanan Testing telah mencakup readback independen, byte/digest, replay, dan konflik digest. Setiap pengulangan live memerlukan approval tersendiri. [Bukti acceptance](14_TESTING_QA.md#36-acceptance-penyimpanan-formal-di-testing)
+5. Acceptance kapasitas penyimpanan telah mencapai 128 KiB + 1 dan 5 MiB. Kapasitas penyimpanan 12 MiB belum diverifikasi live. Pilot matriks 11 × 11 mencakup satu dataset kecil. Uji teknis 26 × 26 dan 51 × 51 masih memerlukan approval masing-masing sebelum evaluasi akademik.
 
 Simpan timing `operational-demo`, timing acceptance pilot, dan hasil evaluasi sebagai kelompok terpisah. Lingkungan yang dicatat runner adalah metadata observasi. Waktu komputasi evaluasi tetap diukur pada lingkungan terkontrol di luar Vercel.
 
