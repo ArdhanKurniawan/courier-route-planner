@@ -1,6 +1,6 @@
 # MANIFEST
 
-Actual filesystem bytes and SHA-256, updated 2026-11-29 for the Just Routing post-probe evidence review, Testing activation plan and Distance Matrix history hotfix. Scope: documentation-pack sources, MASTER_GUIDE.md and the Gate 1 closure report. MANIFEST.md is excluded to avoid a self-hash cycle. Regenerate after changing a covered source or its line endings.
+Actual filesystem bytes and SHA-256, updated 2026-12-05 for Testing formal storage acceptance and the operator activation deferral. Scope: documentation-pack sources, MASTER_GUIDE.md and the Gate 1 closure report. MANIFEST.md is excluded to avoid a self-hash cycle. Regenerate after changing a covered source or its line endings.
 
 | File | Bytes | SHA-256 |
 |---|---:|---|
@@ -23,8 +23,8 @@ Actual filesystem bytes and SHA-256, updated 2026-11-29 for the Just Routing pos
 | `docs/11_GIT_WORKFLOW.md` | 5479 | `297e2928f0b868a2acd70e05e9669cbf815f2066ad4c0f9a8f7aab6028be22a5` |
 | `docs/12_CI_CD_RELEASE.md` | 11481 | `2749d38ec8cdc5db652dea644421fa8a16564703240dca7c8ba2a5be325b79c3` |
 | `docs/13_SECURITY.md` | 5378 | `8854aeca3f9b1d7488a930022ce5fd4bb90d834fefc62a83a18ec8d8a6735035` |
-| `docs/14_TESTING_QA.md` | 80480 | `af76c6356b87a242de0bc4a2d5767474cea265815076f773cd58535bdef51e70` |
-| `docs/15_RESEARCH_BENCHMARK_PROTOCOL.md` | 19902 | `88a2bfbafa69c3c8f38d20bc841bbe1830816c182e50c784d1ec5324bec83b5d` |
+| `docs/14_TESTING_QA.md` | 82571 | `b6acca0e5c68eacb56c56fb997acdd6466d7bc147ccd1b8ae3ca689e3fd82af9` |
+| `docs/15_RESEARCH_BENCHMARK_PROTOCOL.md` | 21582 | `44718abfe4bb0b7a88e33bff15b5f0ed9720195ca388e4a31c22600cf28696cd` |
 | `docs/16_OBSERVABILITY_RUNBOOK.md` | 4592 | `093866e6c665d45889946deb329304a179502586d1ba627291968b679dd0768a` |
 | `docs/17_SETUP_FROM_ZERO.md` | 25966 | `b77e1c42a26a2c02c02523bec7559558f07931991ecfe9a3f94fff31d9764b8b` |
 | `docs/18_ROADMAP_BACKLOG.md` | 12365 | `839fcfe1b8834c9babbadf405ee901d3afabe8070bf287912aaa2cd4f4521694` |
