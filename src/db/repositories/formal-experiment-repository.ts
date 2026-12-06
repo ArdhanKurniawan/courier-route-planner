@@ -8,15 +8,18 @@ import { MySqlDialect } from "drizzle-orm/mysql-core";
 import { z } from "zod";
 import {
   chunkFormalArtifact,
+  FormalArtifactStorageError,
   formalArtifactChunkBytes,
   restoreFormalArtifactBytes,
   type FormalArtifactHexRow,
 } from "@/application/optimization/formal-artifact-storage";
 import {
   FormalExperimentError,
+  FormalHistoryDetailError,
   type FormalExperimentEntry,
   type FormalExperimentRepository,
   type FormalHistorySummary,
+  type FormalWebReadBudget,
 } from "@/application/optimization/formal-experiment-service";
 import type { createDatabase } from "@/db/client";
 import {
@@ -26,12 +29,14 @@ import {
 } from "@/db/schema";
 import { depotId } from "@/lib/validation/depot";
 import {
+  FormalArtifactError,
   formalArtifactLimits,
   parseFormalBenchmarkArtifact,
   type FormalExecutionIdentity,
   type FormalHistory,
 } from "@/lib/validation/formal-benchmark-artifact";
 import { formalAttemptLimit, formalDatasetLimit, formalLabel } from "@/lib/validation/formal-benchmark-plan";
+import { formalHistoryDetailLimits } from "@/lib/validation/formal-history";
 
 type Database = ReturnType<typeof createDatabase>;
 type Session = Pick<Awaited<ReturnType<Database["$client"]["begin"]>>, "execute">;
@@ -191,22 +196,53 @@ async function verifySources(session: Session, definitions: ReturnType<typeof ex
     throw new FormalExperimentError("SNAPSHOT_MISMATCH");
 }
 
-async function readExecution(session: Session, identity: FormalExecutionIdentity) {
+function checkWebReadBudget(webRead?: FormalWebReadBudget) {
+  if (webRead && (webRead.signal.aborted || performance.now() >= webRead.deadline))
+    throw new FormalHistoryDetailError("UNAVAILABLE");
+}
+
+async function readExecution(session: Session, identity: FormalExecutionIdentity, webRead?: FormalWebReadBudget) {
+  const corrupt = () => webRead ? new FormalHistoryDetailError("CORRUPT_HISTORY") : unavailable();
+  async function read(statement: SQL, columns: object, anchorEmpty = false) {
+    checkWebReadBudget(webRead);
+    // An all-null row confirms missing records even when TiDB omits empty row arrays.
+    // Sort the bounded page by numeric ordinal because the projection uses strings.
+    const query = webRead && anchorEmpty ? sql`
+      SELECT web_rows.* FROM (SELECT 1) AS anchor
+      LEFT JOIN (${statement}) AS web_rows ON TRUE
+      ORDER BY CAST(web_rows.ordinal AS UNSIGNED)
+    ` : statement;
+    const result = await execute(session, query);
+    checkWebReadBudget(webRead);
+    if (webRead) {
+      const aliases = Object.keys(columns).sort();
+      if (!result.rows?.length || !isDeepStrictEqual(Object.keys(result.types ?? {}).sort(), aliases) ||
+          result.rows.some((row) => !isDeepStrictEqual(Object.keys(row).sort(), aliases) ||
+            Object.values(row).some((value) => value !== null && typeof value !== "string")))
+        throw unavailable();
+    }
+    return result;
+  }
+
   // TiDB can omit rows for an empty result. The anchor makes a miss explicit.
-  const result = await execute(session, sql`
+  const result = await read(sql`
     SELECT ${headerProjection}
     FROM (SELECT 1) anchor
     LEFT JOIN formal_experiment_batches b
       ON b.batch_id = ${identity.batchId} AND b.environment_ref = ${identity.environmentRef}
     LIMIT 2
-  `);
-  if (result.rows?.length !== 1) throw unavailable();
+  `, emptyHeader.shape);
+  if (!result.rows?.length) throw unavailable();
+  if (result.rows.length !== 1) throw corrupt();
   if (emptyHeader.safeParse(result.rows[0]).success) return null;
   const header = storedHeader.parse(result.rows[0]);
-  if (header.batchId !== identity.batchId || header.environmentRef !== identity.environmentRef) throw unavailable();
+  if (header.batchId !== identity.batchId || header.environmentRef !== identity.environmentRef) throw corrupt();
+  if (webRead && (header.byteCount > formalHistoryDetailLimits.artifactBytes ||
+    header.chunkCount > formalHistoryDetailLimits.chunks))
+    throw new FormalHistoryDetailError("HISTORY_DETAIL_LIMIT");
 
   const batchPk = BigInt(header.id);
-  const references = await execute(session, sql`
+  const references = await read(sql`
     SELECT CAST(d.dataset_ordinal AS CHAR) AS ordinal, d.dataset_id AS datasetId, d.role,
       CAST(d.benchmark_case_id AS CHAR) AS benchmarkCaseId, CAST(d.distance_matrix_id AS CHAR) AS distanceMatrixId,
       d.input_hash AS inputHash, d.matrix_hash AS matrixHash, ${sourceProjection}
@@ -216,20 +252,20 @@ async function readExecution(session: Session, identity: FormalExecutionIdentity
     WHERE d.batch_pk = ${batchPk}
     ORDER BY d.dataset_ordinal
     LIMIT ${formalDatasetLimit + 1}
-  `);
+  `, storedDataset.shape, true);
   const savedDatasets = z.array(storedDataset).min(1).max(formalDatasetLimit).parse(references.rows);
   const hexRows: FormalArtifactHexRow[] = [];
   for (let offset = 0; offset < header.chunkCount; offset += pageSize) {
     const remaining = header.chunkCount - offset;
-    const page = await execute(session, sql`
+    const page = await read(sql`
       SELECT CAST(chunk_ordinal AS CHAR) AS ordinal,
         CASE WHEN OCTET_LENGTH(payload) BETWEEN 1 AND ${formalArtifactChunkBytes}
           THEN CAST(HEX(payload) AS CHAR) ELSE NULL END AS hex
       FROM formal_experiment_artifact_chunks
       WHERE batch_pk = ${batchPk} AND chunk_ordinal > ${offset - 1}
       ORDER BY chunk_ordinal
-      LIMIT ${remaining <= pageSize ? pageSize + 1 : pageSize}`);
-    if (page.rows?.length !== Math.min(remaining, pageSize)) throw unavailable();
+      LIMIT ${remaining <= pageSize ? pageSize + 1 : pageSize}`, storedChunk.shape, true);
+    if (page.rows?.length !== Math.min(remaining, pageSize)) throw corrupt();
     for (const row of page.rows) hexRows.push(storedChunk.parse(row));
   }
   const rawBytes = restoreFormalArtifactBytes(header, hexRows);
@@ -239,12 +275,12 @@ async function readExecution(session: Session, identity: FormalExecutionIdentity
       history.status !== header.status || history.startedAt !== header.startedAt ||
       history.completedAt !== header.completedAt || history.observedRecords !== header.observedRecords ||
       history.tailBytes !== header.tailBytes || !isDeepStrictEqual(history.counts, header.summary) ||
-      expected.length !== savedDatasets.length) throw unavailable();
+      expected.length !== savedDatasets.length) throw corrupt();
   for (const [ordinal, dataset] of expected.entries()) {
     const saved = savedDatasets[ordinal];
     if (saved.ordinal !== ordinal || saved.datasetId !== dataset.datasetId || saved.role !== dataset.role ||
         saved.inputHash !== dataset.inputHash || saved.matrixHash !== dataset.matrixHash ||
-        !sourceMatches(dataset, saved)) throw unavailable();
+        !sourceMatches(dataset, saved)) throw corrupt();
   }
   return { header, entry: { artifactSha256: header.artifactSha256, rawBytes, history } };
 }
@@ -301,11 +337,20 @@ function prepareEntry(entry: FormalExperimentEntry) {
 // Acquisition is supplied only by a reviewed operator boundary. This module
 // neither reads environment variables nor registers a runtime writer.
 export function createFormalExperimentRepository(acquire: () => Database): FormalExperimentRepository {
-  async function findByExecution(rawIdentity: FormalExecutionIdentity) {
+  async function findByExecution(rawIdentity: FormalExecutionIdentity, webRead?: FormalWebReadBudget) {
+    const identity = identitySchema.safeParse(rawIdentity);
+    if (!identity.success)
+      throw webRead ? new FormalHistoryDetailError("UNAVAILABLE") : unavailable();
     try {
-      const identity = identitySchema.parse(rawIdentity);
-      return (await readExecution(acquire().$client, identity))?.entry ?? null;
-    } catch {
+      checkWebReadBudget(webRead);
+      return (await readExecution(acquire().$client, identity.data, webRead))?.entry ?? null;
+    } catch (error) {
+      if (webRead) {
+        if (error instanceof FormalHistoryDetailError) throw error;
+        if (error instanceof z.ZodError || error instanceof FormalArtifactStorageError || error instanceof FormalArtifactError)
+          throw new FormalHistoryDetailError("CORRUPT_HISTORY");
+        throw new FormalHistoryDetailError("UNAVAILABLE");
+      }
       throw unavailable();
     }
   }

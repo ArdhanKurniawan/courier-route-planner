@@ -21,8 +21,17 @@ export type FormalExperimentEntry = Readonly<{
 }>;
 export type FormalHistorySummary = Pick<FormalHistory, "identity" | "status" | "evidence" | "startedAt" | "completedAt" | "counts">;
 
+export type FormalWebReadBudget = Readonly<{ signal: AbortSignal; deadline: number }>;
+
+export class FormalHistoryDetailError extends Error {
+  constructor(readonly code: "UNAVAILABLE" | "CORRUPT_HISTORY" | "HISTORY_DETAIL_LIMIT") {
+    super(code);
+    this.name = "FormalHistoryDetailError";
+  }
+}
+
 export type FormalExperimentRepository = {
-  findByExecution(identity: FormalExecutionIdentity): Promise<FormalExperimentEntry | null>;
+  findByExecution(identity: FormalExecutionIdentity, webRead?: FormalWebReadBudget): Promise<FormalExperimentEntry | null>;
   list(limit: number): Promise<readonly FormalHistorySummary[]>;
   // Publish once under a unique execution key. Return only after confirmed commit.
   // Report CONFLICT on a duplicate key and preserve ambiguous transaction outcomes.
@@ -80,13 +89,21 @@ type Dependencies = Readonly<{
 }>;
 
 export function createFormalExperimentService({ cases, matrices, repository }: Dependencies) {
-  async function find(identity: FormalExecutionIdentity) {
+  async function find(identity: FormalExecutionIdentity, webRead?: FormalWebReadBudget) {
     try {
-      const entry = await repository.findByExecution(identity);
-      if (entry && !isDeepStrictEqual(entry.history.identity, identity))
+      const entry = webRead
+        ? await repository.findByExecution(identity, webRead)
+        : await repository.findByExecution(identity);
+      if (entry && !isDeepStrictEqual(entry.history.identity, identity)) {
+        if (webRead) throw new FormalHistoryDetailError("CORRUPT_HISTORY");
         throw new FormalExperimentError("UNAVAILABLE");
+      }
       return entry;
-    } catch {
+    } catch (error) {
+      if (webRead) {
+        if (error instanceof FormalHistoryDetailError) throw error;
+        throw new FormalHistoryDetailError("UNAVAILABLE");
+      }
       throw new FormalExperimentError("UNAVAILABLE");
     }
   }
@@ -131,6 +148,9 @@ export function createFormalExperimentService({ cases, matrices, repository }: D
     async detail(identity: FormalExecutionIdentity) {
       const entry = await find(identity);
       return entry ? structuredClone(entry.history) : null;
+    },
+    async detailForWeb(identity: FormalExecutionIdentity, budget: FormalWebReadBudget) {
+      return (await find(identity, budget))?.history ?? null;
     },
     async importArtifact(bytes: Uint8Array) {
       if (bytes.byteLength > formalArtifactLimits.bytes) throw new FormalArtifactError("ARTIFACT_LIMIT");

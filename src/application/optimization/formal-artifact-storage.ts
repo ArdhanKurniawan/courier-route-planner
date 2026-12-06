@@ -11,6 +11,12 @@ export type FormalArtifactStorageMetadata = Readonly<{
 }>;
 export type FormalArtifactHexRow = Readonly<{ ordinal: number; hex: string }>;
 
+export class FormalArtifactStorageError extends Error {
+  constructor() {
+    super("CORRUPT_ARTIFACT_STORAGE");
+  }
+}
+
 function validByteCount(size: number) {
   return Number.isInteger(size) && size > 0 && size <= formalArtifactLimits.bytes;
 }
@@ -36,7 +42,7 @@ export function restoreFormalArtifactBytes(
   { byteCount, chunkCount, artifactSha256 }: FormalArtifactStorageMetadata,
   rows: readonly FormalArtifactHexRow[],
 ) {
-  const corrupt = () => new Error("CORRUPT_ARTIFACT_STORAGE");
+  const corrupt = () => new FormalArtifactStorageError();
   if (!validByteCount(byteCount) ||
       chunkCount !== Math.ceil(byteCount / formalArtifactChunkBytes) ||
       rows.length !== chunkCount || !/^[0-9a-f]{64}$/u.test(artifactSha256)) throw corrupt();

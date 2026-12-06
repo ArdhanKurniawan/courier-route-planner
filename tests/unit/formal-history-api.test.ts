@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as historyRoute from "@/app/api/formal-experiments/route";
+import * as detailRoute from "@/app/api/formal-experiments/detail/route";
 import { createDatabase, getDatabase } from "@/db/client";
 import { HttpError } from "@/lib/http/request-security";
 import { requireAdmin } from "@/lib/security/admin";
@@ -47,7 +48,7 @@ function wireRows(rows: (string | null)[][]) {
     types: columns.map((name) => ({ name, type: "VARCHAR" })),
     rows,
   }, { headers: { "TiDB-Session": "fixture-session" } }));
-  vi.mocked(getDatabase).mockImplementation(() => createDatabase(databaseUrl, fetch));
+  vi.mocked(getDatabase).mockImplementation((signal) => createDatabase(databaseUrl, fetch, signal));
   return fetch;
 }
 
@@ -56,6 +57,12 @@ function get(query = "") {
   return historyRoute.GET(new Request(url + query, {
     headers: { "x-vercel-env": "preview", "x-vercel-git-commit-ref": "testing" },
   }));
+}
+
+const detailQuery = "?batchId=shared-label&environmentRef=" + executionRef(1);
+
+function getDetail(query = detailQuery, method = "GET") {
+  return detailRoute.GET(new Request(url + "/detail" + query, { method }));
 }
 
 function expectPrivate(response: Response, status: number) {
@@ -222,5 +229,161 @@ describe("formal history list API", () => {
     for (const name of ["POST", "PUT", "PATCH", "DELETE"]) {
       expect(historyRoute).not.toHaveProperty(name);
     }
+  });
+});
+
+describe("formal history detail API", () => {
+  it.each([[401, "UNAUTHORIZED"], [403, "FORBIDDEN"]] as const)(
+    "rejects unauthorized sessions before acquiring DB (%s)", async (status, code) => {
+      vi.mocked(requireAdmin).mockRejectedValue(new HttpError(status, code, "Access denied."));
+      const response = await getDetail();
+      expectPrivate(response, status);
+      expect(await response.json()).toMatchObject({ error: { code } });
+      expect(getDatabase).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["VERCEL_GIT_COMMIT_REF", "feature/other"],
+    ["VERCEL_TARGET_ENV", undefined],
+    ["APP_ENV", "production"],
+  ])("rejects unsupported %s before acquiring DB", async (name, value) => {
+    vi.stubEnv(name, value);
+    expectPrivate(await getDetail(), 403);
+    expect(getDatabase).not.toHaveBeenCalled();
+  });
+
+  it.each(["HEAD", "POST", "PUT", "PATCH", "DELETE"])(
+    "rejects %s before authentication or DB access", async (method) => {
+      const response = await getDetail(detailQuery, method);
+      expectPrivate(response, 405);
+      expect(response.headers.get("allow")).toBe("GET");
+      expect(requireAdmin).not.toHaveBeenCalled();
+      expect(getDatabase).not.toHaveBeenCalled();
+      expect(detailRoute).not.toHaveProperty(method);
+    },
+  );
+
+  it.each([
+    "",
+    "?batchId=shared-label",
+    "?environmentRef=" + executionRef(1),
+    detailQuery + "&batchId=other",
+    detailQuery + "&x=1",
+    "?batchId=shared-label&batchId=duplicate",
+    "?batchId=bad%20label&environmentRef=" + executionRef(1),
+    "?batchId=" + "a".repeat(65) + "&environmentRef=" + executionRef(1),
+    "?batchId=shared-label&environmentRef=" + executionRef(1).toUpperCase(),
+    "?batchId=shared-label&environmentRef=1",
+    "?batchId=" + "%61".repeat(140) + "&environmentRef=" + executionRef(1),
+  ])("rejects malformed or ambiguous identity before DB (%s)", async (query) => {
+    const response = await getDetail(query);
+    expectPrivate(response, 400);
+    expect(await response.json()).toMatchObject({ error: { code: "INVALID_INPUT" } });
+    expect(getDatabase).not.toHaveBeenCalled();
+  });
+
+  it("rejects a different logical database before acquisition", async () => {
+    vi.stubEnv("DATABASE_URL", databaseUrl.replace(/_testing$/u, "_dev"));
+    expectPrivate(await getDetail(), 503);
+    expect(getDatabase).not.toHaveBeenCalled();
+  });
+
+  it("returns not found only for an explicit missing-execution sentinel", async () => {
+    const fetch = wireRows([columns.map(() => null)]);
+    const response = await getDetail();
+    expectPrivate(response, 404);
+    expect(await response.json()).toMatchObject({ error: { code: "NOT_FOUND" } });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0][1]?.body).toContain("b.batch_id = 'shared-label' AND b.environment_ref = '" + executionRef(1) + "'");
+  });
+
+  it("refuses a valid oversized header without reading references or chunks", async () => {
+    const oversized = batch(1);
+    oversized[5] = "5242881";
+    oversized[6] = "41";
+    const fetch = wireRows([oversized]);
+    const response = await getDetail();
+    expectPrivate(response, 422);
+    expect(await response.json()).toMatchObject({ error: { code: "HISTORY_DETAIL_LIMIT" } });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { rows: [], code: "UNAVAILABLE" },
+    { rows: [batch(2)], code: "CORRUPT_HISTORY" },
+    { rows: [batch(1).map((value, index) => index === 13 ? "private broken summary" : value)], code: "CORRUPT_HISTORY" },
+  ])("distinguishes an unavailable result from known corrupt header data", async ({ rows, code }) => {
+    const fetch = wireRows(rows);
+    const response = await getDetail();
+    expectPrivate(response, 503);
+    const body = await response.text();
+    expect(JSON.parse(body)).toMatchObject({ error: { code } });
+    expect(body).not.toContain("private broken summary");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([5_000, 20_000])("aborts the in-flight transport at the selected %i ms timeout without retry", async (selected) => {
+    const timeout = new AbortController();
+    const started = Promise.withResolvers<AbortSignal>();
+    const original = AbortSignal.timeout.bind(AbortSignal);
+    const clock = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) =>
+      ms === selected ? timeout.signal : original(ms),
+    );
+    const fetch = vi.fn<DatabaseFetch>((_input, init) => new Promise((_resolve, reject) => {
+      const signal = (init as RequestInit).signal!;
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      started.resolve(signal);
+    }));
+    vi.mocked(getDatabase).mockImplementation((signal) => createDatabase(databaseUrl, fetch, signal));
+    try {
+      const read = getDetail();
+      const signal = await started.promise;
+      expect(clock.mock.calls.map(([ms]) => ms)).toEqual([20_000, 5_000]);
+      expect(signal.aborted).toBe(false);
+      timeout.abort();
+      expect(signal.aborted).toBe(true);
+      const response = await read;
+      expectPrivate(response, 503);
+      expect(await response.json()).toMatchObject({ error: { code: "UNAVAILABLE" } });
+      expect(fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("treats missing SQL response metadata as unavailable rather than corrupt stored data", async () => {
+    const fetch = vi.fn<DatabaseFetch>(async () => Response.json({
+      types: [{ name: "id", type: "VARCHAR" }],
+      rows: [[batch(1)[0]]],
+    }, { headers: { "TiDB-Session": "fixture-session" } }));
+    vi.mocked(getDatabase).mockImplementation((signal) => createDatabase(databaseUrl, fetch, signal));
+    const response = await getDetail();
+    expectPrivate(response, 503);
+    expect(await response.json()).toMatchObject({ error: { code: "UNAVAILABLE" } });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("propagates request cancellation while the SDK reads the response body", async () => {
+    const abort = new AbortController();
+    const reading = Promise.withResolvers<AbortSignal>();
+    const fetch = vi.fn<DatabaseFetch>(async (_input, init) => {
+      const signal = (init as RequestInit).signal!;
+      const body = new ReadableStream({
+        pull(controller) {
+          signal.addEventListener("abort", () => controller.error(signal.reason), { once: true });
+          reading.resolve(signal);
+          return new Promise<void>(() => {});
+        },
+      });
+      return new Response(body, { headers: { "TiDB-Session": "fixture-session" } });
+    });
+    vi.mocked(getDatabase).mockImplementation((signal) => createDatabase(databaseUrl, fetch, signal));
+    const read = detailRoute.GET(new Request(url + "/detail" + detailQuery, { signal: abort.signal }));
+    const transportSignal = await reading.promise;
+    abort.abort();
+    expect(transportSignal.aborted).toBe(true);
+    expectPrivate(await read, 503);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

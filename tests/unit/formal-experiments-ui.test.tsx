@@ -107,13 +107,13 @@ describe("formal history list", () => {
     expect(firstRow).toHaveTextContent("Parsial");
     expect(firstRow).toHaveTextContent("Preliminary");
     expect(within(firstRow).getAllByRole("cell").map((cell) => cell.textContent))
-      .toEqual(["Parsial", "Preliminary", "3", "1", "0", "1", "2", "2026-11-29 07:23:12.310 UTC", "—"]);
+      .toEqual(["Parsial", "Preliminary", "3", "1", "0", "1", "2", "2026-11-29 07:23:12.310 UTC", "—", "Lihat detail"]);
     expect(secondRow).toHaveTextContent(secondRef);
     expect(secondRow).toHaveTextContent("Lengkap");
     expect(secondRow).toHaveTextContent("2026-11-29 07:25:12.310 UTC");
     expect(thirdRow).toHaveTextContent("Terinterupsi");
     expect(thirdRow).not.toHaveTextContent(thirdRef);
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Lihat detail" })).toHaveLength(3);
   });
 
   it.each([401, 403])("shows denied access without leaking the response (%s)", async (status) => {
@@ -148,5 +148,114 @@ describe("formal history list", () => {
     expect(screen.getByText("Belum ada batch formal tersimpan.")).toBeInTheDocument();
     expect(screen.queryByText("shared-label")).not.toBeInTheDocument();
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+});
+
+function storedDetail(identity = partial.identity, attempts = 1) {
+  return {
+    ...partial,
+    identity,
+    status: "complete",
+    evidence: "snapshot-and-routes-verified",
+    completedAt: "2026-11-29T07:25:12.310Z",
+    counts: { planned: attempts, actual: attempts, succeeded: attempts, failed: 0, incomplete: 0 },
+    provider: "just-routing",
+    profile: "driving",
+    datasets: [{
+      datasetId: "sample",
+      role: "pilot",
+      benchmarkCaseId: "9007199254740993",
+      distanceMatrixId: "9007199254740994",
+      inputHash: "b".repeat(64),
+      matrixHash: "a".repeat(64),
+      actualOrderCount: 10,
+      matrixGeneratedAt: "2026-11-29T07:18:12.310Z",
+    }],
+    attempts: Array.from({ length: attempts }, (_, index) => ({
+      datasetId: "sample",
+      runOrdinal: index + 1,
+      runRole: "measured",
+      status: "succeeded",
+      reason: null,
+      elapsedMs: 0,
+      result: { baseline: { totalDistanceM: 0 }, hybrid: { totalDistanceM: 0 },
+        improvementPercentage: null, distanceSavedM: 0, routeValid: true },
+    })),
+  };
+}
+
+describe("formal history detail", () => {
+  it("loads only on selection and paginates using the same projected response", async () => {
+    const detail = Promise.withResolvers<Response>();
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ data: [partial] }))
+      .mockReturnValueOnce(detail.promise);
+    vi.stubGlobal("fetch", fetch);
+    render(<StrictMode><FormalHistoryPanel enabled /></StrictMode>);
+    const button = await screen.findByRole("button", { name: "Lihat detail" });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(screen.getByRole("status")).toHaveTextContent("Memuat detail riwayat formal");
+    expect(screen.getByRole("button", { name: "Tutup detail" })).toHaveFocus();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.calls[1][0]).toBe("/api/formal-experiments/detail?batchId=shared-label&environmentRef=" + firstRef);
+    detail.resolve(Response.json({ data: storedDetail(partial.identity, 26) }));
+
+    const table = await screen.findByRole("table", { name: "Attempt formal" });
+    expect(within(table).getAllByRole("row")).toHaveLength(26);
+    expect(screen.getByText("snapshot-and-routes-verified")).toBeInTheDocument();
+    expect(screen.getByText("Case #9007199254740993")).toBeInTheDocument();
+    const firstRow = within(table).getAllByRole("row")[1];
+    expect(within(firstRow).getAllByRole("cell").map((cell) => cell.textContent))
+      .toEqual(["sample", "Terukur", "Berhasil", "0", "0", "0", "—", "0", "Ya", "—"]);
+    fireEvent.click(screen.getByRole("button", { name: "Halaman berikutnya" }));
+    expect(within(table).getAllByRole("row")).toHaveLength(2);
+    expect(within(table).getByRole("rowheader", { name: "26" })).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("button", { name: "Tutup detail" }));
+    expect(screen.queryByRole("table", { name: "Attempt formal" })).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
+  });
+
+  it.each([
+    [404, "NOT_FOUND", "Batch formal tidak ditemukan."],
+    [422, "HISTORY_DETAIL_LIMIT", "Batch melebihi batas detail web."],
+    [503, "CORRUPT_HISTORY", "Integritas riwayat formal tidak dapat diverifikasi."],
+    [503, "UNAVAILABLE", "Detail riwayat formal belum dapat dimuat."],
+    [403, "FORBIDDEN", "Akses detail riwayat formal ditolak."],
+  ] as const)("renders the safe detail error for %s %s without a retry", async (status, code, message) => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ data: [partial] }))
+      .mockResolvedValueOnce(Response.json({ error: { code, message: "private server detail" } }, { status }));
+    vi.stubGlobal("fetch", fetch);
+    render(<FormalHistoryPanel enabled />);
+    fireEvent.click(await screen.findByRole("button", { name: "Lihat detail" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(screen.queryByText("private server detail")).not.toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("cancels replaced and closed requests and ignores late results", async () => {
+    const first = Promise.withResolvers<Response>();
+    const second = Promise.withResolvers<Response>();
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ data: [
+      partial,
+      { ...partial, identity: { ...partial.identity, environmentRef: secondRef } },
+    ] })).mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    vi.stubGlobal("fetch", fetch);
+    render(<FormalHistoryPanel enabled />);
+    const buttons = await screen.findAllByRole("button", { name: "Lihat detail" });
+    fireEvent.click(buttons[0]);
+    fireEvent.click(buttons[1]);
+    expect(fetch.mock.calls[1][1].signal.aborted).toBe(true);
+    expect(fetch.mock.calls[2][0]).toContain(secondRef);
+    await act(async () => { first.resolve(Response.json({ data: storedDetail() })); });
+    expect(screen.getByRole("status")).toHaveTextContent("Memuat detail riwayat formal");
+    fireEvent.click(screen.getByRole("button", { name: "Tutup detail" }));
+    expect(fetch.mock.calls[2][1].signal.aborted).toBe(true);
+    await act(async () => {
+      second.resolve(Response.json({ data: storedDetail({ ...partial.identity, environmentRef: secondRef }) }));
+    });
+    expect(screen.queryByRole("table", { name: "Attempt formal" })).not.toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(3);
   });
 });
