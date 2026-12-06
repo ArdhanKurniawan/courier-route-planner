@@ -159,7 +159,15 @@ Urutan roadmap yang disepakati:
 
 Daftar pada `/experiments` mengambil maksimal 25 header batch terbaru lewat `GET /api/formal-experiments`. Server memeriksa sesi admin dan konfigurasi Testing Preview branch `testing` sebelum membuka akses database. Satu SELECT header mengembalikan pasangan label batch dan UUID eksekusi, status, evidence `preliminary`, hitungan yang tersimpan, serta timestamp mulai dan selesai. Label batch tidak memakai ID fisik tabel. Status lengkap dan hitungan outcome tidak menentukan kelayakan akademik. Respons hanya untuk sesi admin dan memakai `private, no-store`.
 
-Increment ini terbatas pada daftar. Pembacaan chunk, rekonstruksi web dengan batas waktu dan ukuran, serta proyeksi detail dan attempt akan direview terpisah. Preview lokal tetap memakai parser 12 MiB. Save History tetap nonaktif. [Status verifikasi](14_TESTING_QA.md#37-formal-history-list-read-only)
+Daftar tidak membaca chunk. Preview lokal tetap memakai parser 12 MiB dan Save History tetap nonaktif. [Bukti Owner UAT daftar](14_TESTING_QA.md#37-formal-history-list-read-only)
+
+### Formal History Detail read-only
+
+GET `/api/formal-experiments/detail` menerima pasangan `batchId` dan `environmentRef` kanonis pada sesi admin Testing Preview branch `testing`. Detail merekonstruksi artefak untuk memeriksa ordinal, panjang, digest, JSONL, ringkasan, dan referensi frozen. Batas web 5 MiB dan 40 chunk berlaku sebelum membaca data sumber dan chunk. Batas ini khusus web dan tidak mengubah format penyimpanan 12 MiB. Server memakai paling banyak 12 SELECT, batas SQL 20 detik, dan timeout per permintaan 5 detik dalam anggaran handler 30 detik.
+
+HTTP 404 hanya untuk eksekusi yang dipastikan tidak ada. Detail yang melampaui batas memberi `HISTORY_DETAIL_LIMIT`, kegagalan pembacaan memberi `UNAVAILABLE`, dan kegagalan integritas yang terkonfirmasi memberi `CORRUPT_HISTORY`. Respons JSON dibatasi 1 MiB, termasuk envelope, dan memakai `private, no-store`. Proyeksi tidak memuat koordinat, rute, matriks atau JSONL. UI membagi 25 attempt per halaman dari satu respons. Tambahan query hanya terjadi saat operator memilih detail.
+
+Label `snapshot-and-routes-verified` merujuk pemeriksaan saat impor yang didukung readback berintegritas. Detail tidak menjalankan solver, mengukur ulang runtime, atau menentukan kelayakan akademik dari status lengkap maupun role pilot. Metrik absen tetap absen dan nol yang tercatat tetap nol. [Status verifikasi detail](14_TESTING_QA.md#38-formal-history-detail-read-only)
 
 ### Pilot JustRouting dan urutan acceptance
 

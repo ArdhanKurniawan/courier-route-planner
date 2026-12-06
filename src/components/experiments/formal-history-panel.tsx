@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import ComponentCard from "@/components/common/ComponentCard";
+import FormalHistoryDetailPanel, { type FormalDetailState } from "./formal-history-detail-panel";
 import {
+  formalHistoryDetailResponse,
   formalHistoryListLimit,
   formalHistoryListResponse,
   type FormalHistoryHeader,
@@ -10,6 +12,9 @@ import {
 
 const statusLabels = { complete: "Lengkap", partial: "Parsial", interrupted: "Terinterupsi" };
 const cell = "px-3 py-2 text-left";
+type Identity = FormalHistoryHeader["identity"];
+const identityKey = ({ batchId, environmentRef }: Identity) => `${batchId}:${environmentRef}`;
+const detailUnavailable = "Detail riwayat formal belum dapat dimuat.";
 type LoadState =
   | { status: "loading" }
   | { status: "denied" }
@@ -28,6 +33,31 @@ async function loadHistory(): Promise<LoadState> {
   }
 }
 
+async function loadDetail(identity: Identity, signal: AbortSignal): Promise<FormalDetailState> {
+  try {
+    const query = new URLSearchParams(identity);
+    const response = await fetch(`/api/formal-experiments/detail?${query}`, { cache: "no-store", signal });
+    if (response.ok) {
+      const { data } = formalHistoryDetailResponse.parse(await response.json());
+      if (identityKey(data.identity) === identityKey(identity)) return { status: "loaded", data };
+      return { status: "error", message: detailUnavailable };
+    }
+    if (response.status === 401 || response.status === 403)
+      return { status: "error", message: "Akses detail riwayat formal ditolak." };
+    const body = await response.json().catch(() => null) as { error?: { code?: string } } | null;
+    const code = body?.error?.code;
+    if (response.status === 404 && code === "NOT_FOUND")
+      return { status: "error", message: "Batch formal tidak ditemukan." };
+    if (response.status === 422 && code === "HISTORY_DETAIL_LIMIT")
+      return { status: "error", message: "Batch melebihi batas detail web." };
+    if (response.status === 503 && code === "CORRUPT_HISTORY")
+      return { status: "error", message: "Integritas riwayat formal tidak dapat diverifikasi." };
+    return { status: "error", message: detailUnavailable };
+  } catch {
+    return { status: "error", message: detailUnavailable };
+  }
+}
+
 function HistoryTime({ timestamp }: { timestamp: string | null }) {
   return timestamp === null
     ? "—"
@@ -37,6 +67,9 @@ function HistoryTime({ timestamp }: { timestamp: string | null }) {
 function FormalHistoryList() {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const pending = useRef<Promise<LoadState> | null>(null);
+  const [detail, setDetail] = useState<{ identity: Identity; state: FormalDetailState } | null>(null);
+  const selected = useRef<{ key: string; controller: AbortController; trigger: HTMLButtonElement } | null>(null);
+  const detailId = useId();
 
   useEffect(() => {
     let active = true;
@@ -45,8 +78,30 @@ function FormalHistoryList() {
     void pending.current.then((result) => {
       if (active) setState(result);
     });
-    return () => { active = false; };
+    return () => {
+      active = false;
+      selected.current?.controller.abort();
+    };
   }, []);
+
+  function openDetail(identity: Identity, trigger: HTMLButtonElement) {
+    const key = identityKey(identity);
+    if (selected.current?.key === key) return;
+    selected.current?.controller.abort();
+    const controller = new AbortController();
+    selected.current = { key, controller, trigger };
+    setDetail({ identity, state: { status: "loading" } });
+    void loadDetail(identity, controller.signal).then((state) => {
+      if (!controller.signal.aborted) setDetail({ identity, state });
+    });
+  }
+
+  function closeDetail() {
+    selected.current?.controller.abort();
+    selected.current?.trigger.focus();
+    selected.current = null;
+    setDetail(null);
+  }
 
   if (state.status === "loading") return <p role="status" className="text-sm">Memuat riwayat formal…</p>;
   if (state.status === "denied") return <p role="alert" className="text-sm">Akses riwayat formal ditolak.</p>;
@@ -59,19 +114,20 @@ function FormalHistoryList() {
   }
 
   return (
-    <div className="overflow-x-auto">
+    <>
+      <div className="overflow-x-auto">
       <table className="w-full whitespace-nowrap text-sm">
         <caption className="sr-only">Hingga {formalHistoryListLimit} batch formal tersimpan terbaru</caption>
         <thead className="bg-gray-50 dark:bg-gray-900">
           <tr>
-            {["Batch", "Status", "Bukti", "Direncanakan", "Aktual", "Berhasil", "Gagal", "Belum lengkap", "Mulai", "Selesai"].map((label) => (
+            {["Batch", "Status", "Bukti", "Direncanakan", "Aktual", "Berhasil", "Gagal", "Belum lengkap", "Mulai", "Selesai", "Detail"].map((label) => (
               <th key={label} scope="col" className={cell}>{label}</th>
             ))}
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
           {state.data.map(({ identity, status, counts, startedAt, completedAt }) => (
-            <tr key={`${identity.batchId}:${identity.environmentRef}`}>
+            <tr key={identityKey(identity)}>
               <th scope="row" className={`${cell} font-medium`}>
                 {identity.batchId}
                 {(labels.get(identity.batchId) ?? 0) > 1 && (
@@ -87,11 +143,30 @@ function FormalHistoryList() {
               <td className={cell}>{counts.incomplete}</td>
               <td className={cell}><HistoryTime timestamp={startedAt} /></td>
               <td className={cell}><HistoryTime timestamp={completedAt} /></td>
+              <td className={cell}>
+                <button
+                  type="button"
+                  className="min-h-11 rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-700"
+                  aria-expanded={!!detail && identityKey(detail.identity) === identityKey(identity)}
+                  aria-controls={detail && identityKey(detail.identity) === identityKey(identity) ? detailId : undefined}
+                  onClick={(event) => openDetail(identity, event.currentTarget)}
+                >
+                  Lihat detail
+                </button>
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
-    </div>
+      </div>
+      {detail && <FormalHistoryDetailPanel
+        key={identityKey(detail.identity)}
+        id={detailId}
+        label={detail.identity.batchId}
+        state={detail.state}
+        onClose={closeDetail}
+      />}
+    </>
   );
 }
 
