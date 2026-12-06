@@ -123,7 +123,7 @@ Import membaca `formal-benchmark-record/v1` dan plan `formal-benchmark-plan/v1`.
 
 `complete` berarti summary konsisten dan semua slot memiliki outcome, termasuk outcome gagal. `interrupted` memakai summary interupsi yang sah. Prefix tanpa summary berstatus `partial`. Parser mempertahankan record lengkap. `attempt-start` tanpa outcome ditandai `unknown`, sedangkan slot tanpa record mulai ditampilkan sebagai belum tercatat dimulai. Hanya baris terakhir tanpa newline yang masih merupakan prefix JSON valid boleh diperlakukan sebagai tail terpotong. Panjang byte tail dicatat dan byte aslinya ikut digest. Encoding invalid, record rusak, dan baris interior terpotong ditolak. Pencatatan berurutan dan digest membuktikan konsistensi artefak yang diterima. Durabilitas penulisan asli tetap bergantung pada mesin yang menghasilkan file.
 
-Admin bisa memilih file di `/experiments`, lalu menjalankan **Validasi file** untuk melihat preview awal, status batch, metadata lingkungan, hitungan per role dan attempt. File tidak diunggah. Repository fisik sudah tersedia di Testing, sementara Save History dan histori formal di web tetap nonaktif. Histori operasional tetap ada di alur Run Optimization. Jika sebuah file gagal diverifikasi, pilih kembali artefak asli dan periksa pesan error.
+Admin bisa memilih file di `/experiments`, lalu menjalankan **Validasi file** untuk melihat preview awal, status batch, metadata lingkungan, hitungan per role dan attempt. File tetap lokal. Repository fisik sudah tersedia di Testing dan Save History tetap nonaktif. Histori operasional tetap ada di alur Run Optimization. Jika sebuah file gagal diverifikasi, pilih kembali artefak asli dan periksa pesan error.
 
 Service server-side memakai port baca repository snapshot. Service membuktikan kepemilikan dan hash snapshot, kesesuaian provider/profil/opsi, provenance yang tercatat, serta closed tours dan biaya berarah. Rute NN diperiksa terhadap aturan greedy dan tie-break. Perbaikan, batas diagnostik, dan konsistensi antar attempt diperiksa tanpa menjalankan ulang solver. Metadata mesin, status Git, kondisi operator dan waktu komputasi merupakan laporan runner. Jam dinding tidak membuktikan ketepatan timer. Digest SHA-256 mengikat byte artefak yang diterima, termasuk tail. Keaslian sumber dan penerimaan ilmiah memerlukan bukti tersendiri.
 
@@ -147,13 +147,19 @@ Windows trust bootstrap berstatus **BLOCKED**. Aktivasi operator memerlukan otor
 
 Batas usulan aktivasi mendatang adalah 5 MiB, satu sumber frozen, 100 slot terjadwal, 202 record lengkap, dan 40 chunk dengan satu writer global. Rancangan mengizinkan maksimal 120 request normal dan 30 pemulihan tanpa retry write otomatis. Batas usulan ini belum diberlakukan oleh CLI publik.
 
-Urutan pekerjaan berikutnya:
+Urutan roadmap yang disepakati:
 
 1. Publikasikan bukti acceptance penyimpanan untuk direview.
 2. Tunggu Quality Gate dan persetujuan owner sebelum merge.
-3. Review dan desain Formal History read-only menggunakan artefak persisten yang sudah terverifikasi. Pertahankan jalur tulis nonaktif.
+3. Review publikasi daftar Formal History read-only, lalu lanjutkan detail dengan batas baca tersendiri. Pertahankan jalur tulis nonaktif.
 4. Jadwalkan uji kapasitas provider 26×26 dan 51×51 serta pekerjaan Results, Analysis, dan Export berdasarkan dependensi dan approval masing-masing.
 5. Tinjau kembali otoritas Windows dan aktivasi CLI ketika dibutuhkan dan disetujui secara eksplisit.
+
+### Formal History list read-only
+
+Daftar pada `/experiments` mengambil maksimal 25 header batch terbaru lewat `GET /api/formal-experiments`. Server memeriksa sesi admin dan konfigurasi Testing Preview branch `testing` sebelum membuka akses database. Satu SELECT header mengembalikan pasangan label batch dan UUID eksekusi, status, evidence `preliminary`, hitungan yang tersimpan, serta timestamp mulai dan selesai. Label batch tidak memakai ID fisik tabel. Status lengkap dan hitungan outcome tidak menentukan kelayakan akademik. Respons hanya untuk sesi admin dan memakai `private, no-store`.
+
+Increment ini terbatas pada daftar. Pembacaan chunk, rekonstruksi web dengan batas waktu dan ukuran, serta proyeksi detail dan attempt akan direview terpisah. Preview lokal tetap memakai parser 12 MiB. Save History tetap nonaktif. [Status verifikasi](14_TESTING_QA.md#37-formal-history-list-read-only)
 
 ### Pilot JustRouting dan urutan acceptance
 

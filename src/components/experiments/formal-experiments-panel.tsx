@@ -20,16 +20,15 @@ const display = (value: number | null | undefined) => value == null ? "—" : St
 const pageSize = 25;
 const formControl = "min-h-11 rounded-lg border border-gray-300 px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900";
 const cell = "px-3 py-2 text-left";
-const executionKey = ({ identity }: FormalHistory) => `${identity.batchId}:${identity.environmentRef}`;
 
-function ExperimentDetail({ entry, preview }: { entry: FormalHistory; preview?: boolean }) {
+function ExperimentPreview({ entry }: { entry: FormalHistory }) {
   const [datasetId, setDatasetId] = useState(entry.plan.datasets[0].datasetId);
   const [page, setPage] = useState(0);
   const attempts = entry.attempts.filter((attempt) => attempt.datasetId === datasetId);
   const { environment } = entry;
 
   return (
-    <ComponentCard title={preview ? "Preview lokal · Validasi awal" : "Detail batch tersimpan"}>
+    <ComponentCard title="Preview lokal · Validasi awal">
       <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div><dt className="text-sm text-gray-600 dark:text-gray-400">Batch</dt><dd className="break-all font-medium">{entry.identity.batchId}</dd></div>
         <div><dt className="text-sm text-gray-600 dark:text-gray-400">Eksekusi</dt><dd className="break-all font-mono text-sm">{entry.identity.environmentRef}</dd></div>
@@ -37,7 +36,7 @@ function ExperimentDetail({ entry, preview }: { entry: FormalHistory; preview?: 
         <div><dt className="text-sm text-gray-600 dark:text-gray-400">Dataset / status</dt><dd>{entry.plan.datasets.length} · {statusLabels[entry.status]}</dd></div>
       </dl>
       <p className="text-sm">
-        {preview ? "Struktur dan urutan record telah diperiksa. Snapshot dan jarak masih menunggu verifikasi server. Preview belum disimpan." : "Snapshot dan biaya rute telah direkonsiliasi."}
+        Struktur dan urutan record telah diperiksa. Snapshot dan jarak masih menunggu verifikasi server. Preview belum disimpan.
       </p>
       {entry.status !== "complete" && <p className="text-sm">Ringkasan atau slot eksekusi belum lengkap. Total aktual menghitung hasil yang tercatat.</p>}
       {entry.tailBytes > 0 && <p className="text-sm">Baris terakhir terpotong ({entry.tailBytes} byte). Isinya belum memiliki outcome yang bisa dibaca.</p>}
@@ -98,10 +97,9 @@ function ExperimentDetail({ entry, preview }: { entry: FormalHistory; preview?: 
   );
 }
 
-export default function FormalExperimentsPanel({ history = [] }: { history?: readonly FormalHistory[] }) {
+export default function FormalExperimentsPanel() {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<{ generation: number; history: FormalHistory } | null>(null);
-  const [selected, setSelected] = useState<FormalHistory | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "invalid" | "limit" | "unavailable">("idle");
   const selection = useRef(0);
 
@@ -140,24 +138,14 @@ export default function FormalExperimentsPanel({ history = [] }: { history?: rea
             <button type="submit" className={`${formControl} bg-brand-600 text-white disabled:opacity-50`} disabled={!file || status === "loading"}>Validasi file</button>
             <button type="button" className={`${formControl} opacity-50`} disabled aria-describedby="formal-persistence-status">Simpan ke histori</button>
           </div>
-          <p id="formal-persistence-status" className="text-sm text-gray-600 dark:text-gray-400">Penyimpanan histori formal belum tersedia.</p>
+          <p id="formal-persistence-status" className="text-sm text-gray-600 dark:text-gray-400">Penyimpanan dari preview lokal dinonaktifkan.</p>
           {status === "loading" && <p role="status" className="text-sm">Memeriksa file…</p>}
           {status === "invalid" && <p role="alert" className="text-sm text-red-700 dark:text-red-300">File JSONL tidak valid atau versinya belum didukung.</p>}
           {status === "limit" && <p role="alert" className="text-sm text-red-700 dark:text-red-300">File melebihi batas ukuran atau struktur yang diizinkan.</p>}
           {status === "unavailable" && <p role="alert" className="text-sm text-red-700 dark:text-red-300">File tidak dapat dibaca. Pilih kembali file lokal.</p>}
         </form>
       </ComponentCard>
-      {preview && <ExperimentDetail key={`preview-${preview.generation}`} entry={preview.history} preview />}
-      <ComponentCard title="Histori formal">
-        {history.length === 0 ? <p className="text-sm">Belum ada batch formal tersimpan.</p> : (
-          <ul className="space-y-2">
-            {history.map((entry) => <li key={executionKey(entry)}>
-              <button type="button" className={`${formControl} break-all text-left`} onClick={() => setSelected(entry)}>{entry.identity.batchId} · {entry.identity.environmentRef} · {statusLabels[entry.status]}</button>
-            </li>)}
-          </ul>
-        )}
-      </ComponentCard>
-      {selected && <ExperimentDetail key={executionKey(selected)} entry={selected} />}
+      {preview && <ExperimentPreview key={`preview-${preview.generation}`} entry={preview.history} />}
     </div>
   );
 }
