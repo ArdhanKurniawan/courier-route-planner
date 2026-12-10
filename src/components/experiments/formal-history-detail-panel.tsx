@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { summarizeFormalResults } from "@/application/optimization/formal-results-summary";
 import ComponentCard from "@/components/common/ComponentCard";
+import { formatFormalDistance, formatFormalMetric } from "@/lib/format-formal-metric";
 import type { FormalHistoryDetail } from "@/lib/validation/formal-history";
 
 const pageSize = 25;
@@ -19,6 +21,13 @@ const reasons = {
   DETERMINISM_MISMATCH: "Hasil tidak konsisten",
   INTERRUPTED: "Eksekusi terinterupsi",
 };
+const metricFields = [
+  { key: "baselineDistanceM", label: "NN", unit: "m" },
+  { key: "hybridDistanceM", label: "Hybrid", unit: "m" },
+  { key: "distanceSavedM", label: "Hemat", unit: "m" },
+  { key: "improvementPercentage", label: "Perbaikan (%)", unit: "%" },
+  { key: "elapsedMs", label: "Waktu solver (ms)", unit: "ms" },
+] as const;
 
 export type FormalDetailState =
   | { status: "loading" }
@@ -35,7 +44,7 @@ function AttemptTable({ attempts }: { attempts: FormalHistoryDetail["attempts"] 
           <caption className="sr-only">Attempt formal</caption>
           <thead className="bg-gray-50 dark:bg-gray-900">
             <tr>
-              {["Urutan", "Dataset", "Peran", "Status", "NN (m)", "Hybrid (m)", "Hemat (m)", "Perbaikan (%)", "Waktu (ms)", "Rute valid", "Alasan"].map((label) =>
+              {["Urutan", "Dataset", "Peran", "Status", "NN (m)", "Hybrid (m)", "Hemat (m)", "Perbaikan (%)", "Waktu solver (ms)", "Rute valid", "Alasan"].map((label) =>
                 <th key={label} scope="col" className={cell}>{label}</th>,
               )}
             </tr>
@@ -47,11 +56,11 @@ function AttemptTable({ attempts }: { attempts: FormalHistoryDetail["attempts"] 
                 <td className={cell}>{attempt.datasetId}</td>
                 <td className={cell}>{attempt.runRole === "warm-up" ? "Warm-up" : "Terukur"}</td>
                 <td className={cell}>{attemptStatus[attempt.status]}</td>
-                <td className={cell}>{attempt.result?.baseline.totalDistanceM ?? "—"}</td>
-                <td className={cell}>{attempt.result?.hybrid.totalDistanceM ?? "—"}</td>
-                <td className={cell}>{attempt.result?.distanceSavedM ?? "—"}</td>
-                <td className={cell}>{attempt.result?.improvementPercentage ?? "—"}</td>
-                <td className={cell}>{attempt.elapsedMs ?? "—"}</td>
+                <td className={cell}>{formatFormalMetric(attempt.result?.baseline.totalDistanceM, "m")}</td>
+                <td className={cell}>{formatFormalMetric(attempt.result?.hybrid.totalDistanceM, "m")}</td>
+                <td className={cell}>{formatFormalMetric(attempt.result?.distanceSavedM, "m")}</td>
+                <td className={cell}>{formatFormalMetric(attempt.result?.improvementPercentage, "%")}</td>
+                <td className={cell}>{formatFormalMetric(attempt.elapsedMs, "ms")}</td>
                 <td className={cell}>{attempt.result?.routeValid ? "Ya" : "—"}</td>
                 <td className={cell}>{attempt.reason ? reasons[attempt.reason] : "—"}</td>
               </tr>
@@ -67,6 +76,69 @@ function AttemptTable({ attempts }: { attempts: FormalHistoryDetail["attempts"] 
         </div>
       )}
     </>
+  );
+}
+
+type DatasetSummary = ReturnType<typeof summarizeFormalResults>[number];
+
+function AttemptCounts({ label, counts }: { label: string; counts: DatasetSummary["measured"] }) {
+  return (
+    <div>
+      <dt className="font-medium">{label}</dt>
+      <dd className="space-y-1 text-sm text-gray-600 dark:text-gray-400">
+        <p>Direncanakan {counts.planned} · Aktual {counts.actual} · Berhasil {counts.succeeded} · Gagal {counts.failed}</p>
+        {counts.incomplete > 0 && (
+          <p>Belum lengkap {counts.incomplete} (terinterupsi {counts.interrupted}, hasil belum diketahui {counts.unknown}, belum tercatat dimulai {counts.unexecuted})</p>
+        )}
+      </dd>
+    </div>
+  );
+}
+
+function ResultsSummary({ data }: { data: FormalHistoryDetail }) {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} className="space-y-3">
+      <h4 id={headingId} className="font-medium">Ringkasan hasil per dataset</h4>
+      <p className="text-sm text-gray-600 dark:text-gray-400">
+        Rata-rata aritmetika memakai attempt terukur yang berhasil. n menunjukkan jumlah nilai yang tersedia untuk setiap metrik.
+        Peran dataset mengikuti artefak. Kelayakan evaluasi utama memerlukan persetujuan terpisah.
+      </p>
+      {summarizeFormalResults(data).map(({ dataset, warmup, measured, metrics, verifiedMeasuredRoutes }) => (
+        <div key={dataset.datasetId} className="space-y-3 rounded-lg border border-gray-200 p-4 dark:border-gray-800">
+          <div>
+            <h5 className="break-all font-medium">{dataset.datasetId}</h5>
+            <p className="text-sm text-gray-600 dark:text-gray-400">
+              {dataset.role === "pilot" ? "Pilot" : "Evaluasi"} · {dataset.actualOrderCount} Order
+            </p>
+          </div>
+          <dl className="grid gap-3 lg:grid-cols-2">
+            <AttemptCounts label="Warm-up" counts={warmup} />
+            <AttemptCounts label="Terukur" counts={measured} />
+          </dl>
+          {measured.succeeded === 0 ? (
+            <p className="text-sm">Belum ada attempt terukur yang berhasil.</p>
+          ) : (
+            <>
+              <dl className="grid grid-cols-2 gap-3 text-sm md:grid-cols-3 xl:grid-cols-5">
+                {metricFields.map(({ key, label, unit }) => (
+                  <div key={key}>
+                    <dt className="text-gray-600 dark:text-gray-400">{label}</dt>
+                    <dd className="flex flex-wrap items-baseline gap-x-2 tabular-nums">
+                      <span className="font-medium">
+                        {unit === "m" ? formatFormalDistance(metrics[key].mean) : formatFormalMetric(metrics[key].mean, unit)}
+                      </span>
+                      <span className="text-gray-600 dark:text-gray-400">n = {metrics[key].sampleCount}</span>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="text-sm">Rute valid terverifikasi {verifiedMeasuredRoutes} dari {measured.succeeded} attempt terukur berhasil.</p>
+            </>
+          )}
+        </div>
+      ))}
+    </section>
   );
 }
 
@@ -122,6 +194,7 @@ function DetailContent({ data }: { data: FormalHistoryDetail }) {
           </tbody>
         </table>
       </div>
+      <ResultsSummary data={data} />
       <AttemptTable attempts={data.attempts} />
     </div>
   );
