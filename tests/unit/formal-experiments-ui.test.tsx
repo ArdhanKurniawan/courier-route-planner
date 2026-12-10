@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { Blob as NodeBlob } from "node:buffer";
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import FormalExperimentsPanel from "@/components/experiments/formal-experiments-panel";
@@ -14,7 +15,10 @@ function fileFor(text: string) {
   return { file, read };
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe("formal Experiments preview", () => {
   it("reads an artifact only on action and keeps preview separate from saved history", async () => {
@@ -161,6 +165,8 @@ function storedDetail(identity = partial.identity, attempts = 1) {
     counts: { planned: attempts, actual: attempts, succeeded: attempts, failed: 0, incomplete: 0 },
     provider: "just-routing",
     profile: "driving",
+    algorithmVersion: "nn-two-opt/v1",
+    timingKind: "performance.now",
     datasets: [{
       datasetId: "sample",
       role: "pilot",
@@ -184,18 +190,35 @@ function storedDetail(identity = partial.identity, attempts = 1) {
   };
 }
 
+function observeDownload() {
+  const create = vi.fn<(blob: NodeBlob) => string>(() => "blob:formal-attempts");
+  const revoke = vi.fn<(url: string) => void>();
+  vi.stubGlobal("Blob", NodeBlob);
+  vi.stubGlobal("URL", Object.assign(class extends URL {}, { createObjectURL: create, revokeObjectURL: revoke }));
+  const links: Array<{ filename: string; url: string }> = [];
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    links.push({ filename: this.download, url: this.href });
+  });
+  return { create, revoke, click, links };
+}
+
+const downloadLabel = "Unduh CSV attempt";
+
 describe("formal history detail", () => {
   it("loads only on selection and paginates using the same projected response", async () => {
     const detail = Promise.withResolvers<Response>();
     const fetch = vi.fn().mockResolvedValueOnce(Response.json({ data: [partial] }))
       .mockReturnValueOnce(detail.promise);
+    const download = observeDownload();
     vi.stubGlobal("fetch", fetch);
     render(<StrictMode><FormalHistoryPanel enabled /></StrictMode>);
     const button = await screen.findByRole("button", { name: "Lihat detail" });
+    expect(screen.queryByRole("button", { name: downloadLabel })).not.toBeInTheDocument();
     expect(fetch).toHaveBeenCalledTimes(1);
     fireEvent.click(button);
     fireEvent.click(button);
     expect(screen.getByRole("status")).toHaveTextContent("Memuat detail riwayat formal");
+    expect(screen.queryByRole("button", { name: downloadLabel })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Tutup detail" })).toHaveFocus();
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(fetch.mock.calls[1][0]).toBe("/api/formal-experiments/detail?batchId=shared-label&environmentRef=" + firstRef);
@@ -215,6 +238,24 @@ describe("formal history detail", () => {
     fireEvent.click(screen.getByRole("button", { name: "Halaman berikutnya" }));
     expect(within(table).getAllByRole("row")).toHaveLength(2);
     expect(within(table).getByRole("rowheader", { name: "26" })).toBeInTheDocument();
+    expect(download.create).not.toHaveBeenCalled();
+    const downloadButton = screen.getByRole("button", { name: downloadLabel });
+    expect(fireEvent.keyDown(downloadButton, { key: "Enter", repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(downloadButton, { key: "Enter", repeat: false })).toBe(true);
+    fireEvent.click(downloadButton, { detail: 1 });
+    fireEvent.click(downloadButton, { detail: 2 });
+    expect(download.create).toHaveBeenCalledTimes(1);
+    expect(download.links).toEqual([{
+      filename: `formal-attempts-shared-label-${firstRef}.csv`, url: "blob:formal-attempts",
+    }]);
+    const blob = download.create.mock.calls[0][0];
+    expect(blob.type).toBe("text/csv;charset=utf-8");
+    const rows = (await blob.text()).trimEnd().split("\r\n").slice(1);
+    expect(rows).toHaveLength(26);
+    expect(rows[0]).toContain(",sample,pilot,1,measured,succeeded,");
+    expect(rows[25]).toContain(",sample,pilot,26,measured,succeeded,");
+    expect(document.querySelector("a[download]")).toBeNull();
+    await vi.waitFor(() => expect(download.revoke).toHaveBeenCalledExactlyOnceWith("blob:formal-attempts"));
     expect(fetch).toHaveBeenCalledTimes(2);
     fireEvent.click(screen.getByRole("button", { name: "Tutup detail" }));
     expect(screen.queryByRole("table", { name: "Attempt formal" })).not.toBeInTheDocument();
@@ -223,6 +264,7 @@ describe("formal history detail", () => {
 
   it("shows planned slots and unavailable measurements for a partial storage artifact", async () => {
     const data = storedDetail();
+    const download = observeDownload();
     const header = { ...partial, counts: { planned: 1, actual: 0, succeeded: 0, failed: 0, incomplete: 1 } };
     const fetch = vi.fn().mockResolvedValueOnce(Response.json({ data: [header] }))
       .mockResolvedValueOnce(Response.json({ data: {
@@ -239,6 +281,56 @@ describe("formal history detail", () => {
     expect(summary.getByText(/belum tercatat dimulai 1/)).toBeInTheDocument();
     expect(within(screen.getByRole("table", { name: "Attempt formal" }))
       .getByText("Belum tercatat dimulai")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: downloadLabel }));
+    const rows = (await download.create.mock.calls[0][0].text()).trimEnd().split("\r\n").slice(1);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toContain(",sample,pilot,1,measured,unexecuted,");
+    expect(rows[0].split(",").slice(20, 26)).toEqual(["", "", "", "", "", ""]);
+    await vi.waitFor(() => expect(download.revoke).toHaveBeenCalledExactlyOnceWith("blob:formal-attempts"));
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("removes download access for the previously selected batch while replacement loads", async () => {
+    const replacement = Promise.withResolvers<Response>();
+    const nextIdentity = { ...partial.identity, environmentRef: secondRef };
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ data: [partial, { ...partial, identity: nextIdentity }] }))
+      .mockResolvedValueOnce(Response.json({ data: storedDetail() }))
+      .mockReturnValueOnce(replacement.promise);
+    const download = observeDownload();
+    vi.stubGlobal("fetch", fetch);
+    render(<FormalHistoryPanel enabled />);
+    const buttons = await screen.findAllByRole("button", { name: "Lihat detail" });
+    fireEvent.click(buttons[0]);
+    const oldDownload = await screen.findByRole("button", { name: downloadLabel });
+    fireEvent.click(buttons[1]);
+    expect(oldDownload).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: downloadLabel })).not.toBeInTheDocument();
+    expect(download.create).not.toHaveBeenCalled();
+    replacement.resolve(Response.json({ data: storedDetail(nextIdentity) }));
+    fireEvent.click(await screen.findByRole("button", { name: downloadLabel }));
+    expect(download.links[0].filename).toBe(`formal-attempts-shared-label-${secondRef}.csv`);
+    await vi.waitFor(() => expect(download.revoke).toHaveBeenCalledExactlyOnceWith("blob:formal-attempts"));
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("shows a safe error and cleans up when the browser download fails", async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ data: [partial] }))
+      .mockResolvedValueOnce(Response.json({ data: storedDetail() }));
+    const download = observeDownload();
+    download.click.mockImplementationOnce(() => { throw new Error("private browser error"); });
+    vi.stubGlobal("fetch", fetch);
+    render(<FormalHistoryPanel enabled />);
+    fireEvent.click(await screen.findByRole("button", { name: "Lihat detail" }));
+    const downloadButton = await screen.findByRole("button", { name: downloadLabel });
+    fireEvent.click(downloadButton, { detail: 1 });
+    expect(screen.getByRole("alert")).toHaveTextContent("CSV attempt belum dapat diunduh.");
+    expect(screen.queryByText("private browser error")).not.toBeInTheDocument();
+    expect(document.querySelector("a[download]")).toBeNull();
+    await vi.waitFor(() => expect(download.revoke).toHaveBeenCalledExactlyOnceWith("blob:formal-attempts"));
+    fireEvent.click(downloadButton, { detail: 0 });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(download.links).toHaveLength(1);
+    await vi.waitFor(() => expect(download.revoke).toHaveBeenCalledTimes(2));
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
@@ -280,6 +372,7 @@ describe("formal history detail", () => {
     render(<FormalHistoryPanel enabled />);
     fireEvent.click(await screen.findByRole("button", { name: "Lihat detail" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(screen.queryByRole("button", { name: downloadLabel })).not.toBeInTheDocument();
     expect(screen.queryByText("private server detail")).not.toBeInTheDocument();
     expect(fetch).toHaveBeenCalledTimes(2);
   });
