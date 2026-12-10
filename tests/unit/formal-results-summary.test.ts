@@ -50,6 +50,8 @@ function detail(attempts: Attempt[], datasets = [pilot]) {
       completedAt: status === "partial" ? null : "2026-11-29T07:25:12.311Z",
       provider: "just-routing",
       profile: "driving",
+      algorithmVersion: "nn-two-opt/v1",
+      timingKind: "performance.now",
       datasets,
       attempts,
     },

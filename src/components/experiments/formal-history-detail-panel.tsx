@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
+import { exportFormalAttemptsCsv } from "@/application/optimization/formal-attempt-csv";
 import { summarizeFormalResults } from "@/application/optimization/formal-results-summary";
 import ComponentCard from "@/components/common/ComponentCard";
 import { formatFormalDistance, formatFormalMetric } from "@/lib/format-formal-metric";
@@ -142,6 +143,48 @@ function ResultsSummary({ data }: { data: FormalHistoryDetail }) {
   );
 }
 
+function AttemptCsvDownload({ data }: { data: FormalHistoryDetail }) {
+  const [failed, setFailed] = useState(false);
+
+  function download(event: MouseEvent<HTMLButtonElement>) {
+    if (event.detail > 1) return;
+    setFailed(false);
+    try {
+      const { csv, filename } = exportFormalAttemptsCsv(data);
+      const link = document.createElement("a");
+      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+      try {
+        link.href = url;
+        link.download = filename;
+        link.hidden = true;
+        document.body.append(link);
+        link.click();
+      } finally {
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 0);
+      }
+    } catch {
+      setFailed(true);
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      <button
+        type="button"
+        className={control}
+        onClick={download}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && event.repeat) event.preventDefault();
+        }}
+      >
+        Unduh CSV attempt
+      </button>
+      {failed && <p role="alert" className="text-sm">CSV attempt belum dapat diunduh.</p>}
+    </div>
+  );
+}
+
 function DetailContent({ data }: { data: FormalHistoryDetail }) {
   const stats = [
     ["Status", batchStatus[data.status]], ["Bukti", data.evidence],
@@ -195,6 +238,7 @@ function DetailContent({ data }: { data: FormalHistoryDetail }) {
         </table>
       </div>
       <ResultsSummary data={data} />
+      <AttemptCsvDownload data={data} />
       <AttemptTable attempts={data.attempts} />
     </div>
   );

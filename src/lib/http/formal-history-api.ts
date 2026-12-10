@@ -60,6 +60,8 @@ export function serializeFormalHistoryDetail(history: FormalHistory) {
       completedAt: history.completedAt,
       provider: history.plan.provider.id,
       profile: history.plan.provider.profile,
+      algorithmVersion: history.plan.algorithmVersion,
+      timingKind: history.environment.timer.source,
       datasets: history.plan.datasets.map(({ datasetId, role, benchmarkCaseId, distanceMatrixId, inputHash, matrixHash }, index) => ({
         datasetId, role, benchmarkCaseId, distanceMatrixId, inputHash, matrixHash,
         actualOrderCount: history.datasets[index].source.actualOrderCount,

@@ -177,6 +177,25 @@ Ringkasan memakai rata-rata aritmetika setiap metrik dari attempt terukur yang b
 
 Format `id-ID` berlaku pada tampilan meter, kilometer, persentase, dan milidetik. Ringkasan menampilkan kilometer untuk jarak mulai 1.000 meter. Tabel attempt memakai meter. Presisi data tersimpan dan proyeksi tetap utuh. Batch parsial mempertahankan slot tanpa hasil. Formal pilot dan artefak uji kapasitas penyimpanan berada di luar evaluasi utama. Role `evaluation` sendiri belum menetapkan kelayakan akademik. Ringkasan tidak menambah request atau pembacaan database. [Validasi offline 6F.1](14_TESTING_QA.md#39-ringkasan-hasil-formal-per-dataset)
 
+### Ekspor CSV attempt formal
+
+Di Formal History Detail, **Unduh CSV attempt** mengunduh satu eksekusi batch dari respons detail yang sudah tervalidasi. Setiap slot terencana mendapat satu baris menurut `run_ordinal`, termasuk warm-up, hasil gagal dengan metrik tercatat, `incomplete`, `unknown`, dan `unexecuted`. Identitas gabungan `batch_id` dan `environment_ref` membedakan eksekusi dengan label sama. Slot dihubungkan ke dataset melalui `dataset_id`. Pemeriksaan jumlah, urutan, dan referensi menolak proyeksi yang tidak konsisten. Ekspor memuat seluruh batch hingga batas 2.000 slot dan tidak menambah request atau query. Guard Testing Preview, batas detail web, dan Save History nonaktif tetap berlaku. [Cakupan verifikasi](14_TESTING_QA.md#40-ekspor-csv-attempt-formal)
+
+| Kolom dalam urutan file | Isi |
+| --- | --- |
+| `batch_id`, `environment_ref`, `batch_status` | Label batch, UUID eksekusi, status batch. |
+| `dataset_id`, `dataset_role` | ID dan role `pilot` atau `evaluation` dari plan tersimpan. |
+| `run_ordinal`, `run_role`, `status`, `reason`, `evidence` | Ordinal slot global dengan satu attempt terencana per slot, role `warm-up` atau `measured`, status, alasan terstruktur, dan tingkat bukti detail. |
+| `actual_order_count`, `benchmark_case_id`, `distance_matrix_id`, `input_hash`, `matrix_hash` | Jumlah Order aktual dan identitas input beku. |
+| `provider`, `profile`, `matrix_generated_at` | Provider terverifikasi, profil, dan timestamp generasi UTC. |
+| `algorithm_version`, `timing_kind` | Versi algoritma dari plan dan sumber timer deklaratif `performance.now` atau `injected` dari artefak yang sama. |
+| `baseline_nn_m`, `hybrid_m`, `saved_m`, `improvement_percent`, `elapsed_ms`, `route_valid` | Jarak NN, Hybrid, dan hemat dalam meter, persentase perbaikan, waktu solver dalam milidetik, dan flag validitas rute yang tersedia. |
+| `provider_attribution`, `road_data_attribution` | Kredit untuk provider yang tercatat serta OpenStreetMap dan lisensi ODbL. |
+
+File memakai UTF-8 tanpa BOM, pemisah koma, CRLF hingga baris terakhir, dan escaping RFC 4180 melalui kutip ganda serta penggandaan kutip internal. Teks berawalan pemicu formula, termasuk pemicu setelah spasi atau karakter kontrol, diawali apostrof dalam CSV. Penafsiran apostrof bergantung pada aplikasi dan cara impor. Angka bertipe numerik mempertahankan tanda dan representasi desimal bertitik dengan presisi nilai proyeksi. Nol tetap `0`, boolean memakai `true` atau `false` sesuai nilai yang tersedia, dan nilai absen menjadi sel kosong. Baseline NN nol mempertahankan persentase kosong. Impor kolom ID sebagai teks untuk menjaga semua digit BIGINT. Excel dapat mengonversi ID menjadi angka dan kehilangan digit, atau membulatkan metrik saat impor otomatis. Gunakan file CSV mentah untuk pengolahan berpresisi penuh.
+
+Kolom dibatasi pada proyeksi ekspor. Koordinat, rute, JSONL asli, dan metadata mesin privat tetap di luar file. Nama file memakai label batch yang aman dan UUID eksekusi. Kredit tidak menambah baris di luar skema tabel. Ekspor mempertahankan role asli dan evidence artefak. Uji kapasitas penyimpanan dan pilot berada di luar evaluasi akademik utama.
+
 ### Pilot JustRouting dan urutan acceptance
 
 Izin provider bertanggal 28 November 2026 mencakup penyimpanan permanen untuk reproducibility akademik nonkomersial serta publikasi hasil turunan dan data matriks terpilih. Atribusi provider tetap dicantumkan pada keluaran akademik yang relevan. Status persetujuan rancangan akademik dan acceptance teknis tetap pending. [Bukti izin dan rencana pilot](34_OSRM_DISTANCE_CONTRACT.md#21-izin-akademik-just-routing-dan-rencana-pilot-11-titik)

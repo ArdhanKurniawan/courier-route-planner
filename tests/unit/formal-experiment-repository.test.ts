@@ -457,6 +457,8 @@ describe("bounded formal history detail through the installed TiDB driver", () =
       evidence: "snapshot-and-routes-verified",
       counts: entry.history.counts,
       status: bytes ? "partial" : "complete",
+      algorithmVersion: "nn-two-opt/v1",
+      timingKind: entry.history.environment.timer.source,
     });
     expect(data.datasets[0]).toMatchObject({
       benchmarkCaseId: entry.history.plan.datasets[0].benchmarkCaseId,
@@ -467,7 +469,7 @@ describe("bounded formal history detail through the installed TiDB driver", () =
     });
     expect(data.attempts[0].elapsedMs).toBe(0);
     if (bytes) expect(data.attempts[1]).toMatchObject({ status: "unknown", elapsedMs: null, result: null });
-    expect(body).not.toMatch(/"route"|"nodeOrder"|"coordinates"|"environment"|"rawBytes"|"artifactSha256"|fixture_password/u);
+    expect(body).not.toMatch(/"route"|"nodeOrder"|"coordinates"|"environment"|"cpuModels"|"nodeVersion"|"rawBytes"|"artifactSha256"|fixture_password/u);
     const responseBytes = Buffer.byteLength(body);
     expect(responseBytes).toBeLessThanOrEqual(formalHistoryDetailLimits.responseBytes);
     expect(requests).toHaveLength(queries);

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { depotId } from "./depot";
-import { formalAttemptLimit, formalDatasetLimit, formalLabel, formalPointLimit } from "./formal-benchmark-plan";
+import { formalAttemptLimit, formalBenchmarkPlan, formalDatasetLimit, formalLabel, formalPointLimit } from "./formal-benchmark-plan";
 
 export const formalHistoryListLimit = 25;
 export const formalHistoryDetailLimits = Object.freeze({
@@ -71,6 +71,8 @@ const historyDetail = historyHeader.extend({
   evidence: z.literal("snapshot-and-routes-verified"),
   provider: z.enum(["just-routing", "osrm-plus"]),
   profile: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,31}$/u),
+  algorithmVersion: formalBenchmarkPlan.unwrap().shape.algorithmVersion,
+  timingKind: z.enum(["performance.now", "injected"]),
   datasets: z.array(detailDataset).min(1).max(formalDatasetLimit),
   attempts: z.array(detailAttempt).min(1).max(formalAttemptLimit),
 });
