@@ -202,6 +202,10 @@ describe("formal history detail", () => {
     detail.resolve(Response.json({ data: storedDetail(partial.identity, 26) }));
 
     const table = await screen.findByRole("table", { name: "Attempt formal" });
+    const summary = within(screen.getByRole("region", { name: "Ringkasan hasil per dataset" }));
+    expect(summary.getByText("Pilot · 10 Order")).toBeInTheDocument();
+    expect(summary.getAllByText("n = 26")).toHaveLength(4);
+    expect(summary.getByText("n = 0")).toBeInTheDocument();
     expect(within(table).getAllByRole("row")).toHaveLength(26);
     expect(screen.getByText("snapshot-and-routes-verified")).toBeInTheDocument();
     expect(screen.getByText("Case #9007199254740993")).toBeInTheDocument();
@@ -215,6 +219,52 @@ describe("formal history detail", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tutup detail" }));
     expect(screen.queryByRole("table", { name: "Attempt formal" })).not.toBeInTheDocument();
     expect(button).toHaveFocus();
+  });
+
+  it("shows planned slots and unavailable measurements for a partial storage artifact", async () => {
+    const data = storedDetail();
+    const header = { ...partial, counts: { planned: 1, actual: 0, succeeded: 0, failed: 0, incomplete: 1 } };
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ data: [header] }))
+      .mockResolvedValueOnce(Response.json({ data: {
+        ...data, status: "partial", completedAt: null, counts: header.counts,
+        attempts: [{ ...data.attempts[0], status: "unexecuted", elapsedMs: null, result: null }],
+      } }));
+    vi.stubGlobal("fetch", fetch);
+    render(<FormalHistoryPanel enabled />);
+    fireEvent.click(await screen.findByRole("button", { name: "Lihat detail" }));
+
+    const summary = within(await screen.findByRole("region", { name: "Ringkasan hasil per dataset" }));
+    expect(summary.getByText("Belum ada attempt terukur yang berhasil.")).toBeInTheDocument();
+    expect(summary.getByText(/Direncanakan 1 · Aktual 0 · Berhasil 0 · Gagal 0/)).toBeInTheDocument();
+    expect(summary.getByText(/belum tercatat dimulai 1/)).toBeInTheDocument();
+    expect(within(screen.getByRole("table", { name: "Attempt formal" }))
+      .getByText("Belum tercatat dimulai")).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("localizes kilometers in the measured summary and meters in the attempt table", async () => {
+    const data = storedDetail();
+    const rawDistance = 10749.300000000001;
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ data: [partial] }))
+      .mockResolvedValueOnce(Response.json({ data: {
+        ...data,
+        attempts: [{
+          ...data.attempts[0], elapsedMs: 0.0000125,
+          result: { ...data.attempts[0].result, baseline: { totalDistanceM: rawDistance },
+            hybrid: { totalDistanceM: rawDistance }, improvementPercentage: 0 },
+        }],
+      } }));
+    vi.stubGlobal("fetch", fetch);
+    render(<FormalHistoryPanel enabled />);
+    fireEvent.click(await screen.findByRole("button", { name: "Lihat detail" }));
+
+    const summary = within(await screen.findByRole("region", { name: "Ringkasan hasil per dataset" }));
+    const attempts = within(screen.getByRole("table", { name: "Attempt formal" }));
+    expect(summary.getAllByText("10,749 km")).toHaveLength(2);
+    expect(summary.getByText("< 0,001")).toBeInTheDocument();
+    expect(attempts.getAllByText("10.749,3")).toHaveLength(2);
+    expect(attempts.getByText("< 0,001")).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it.each([

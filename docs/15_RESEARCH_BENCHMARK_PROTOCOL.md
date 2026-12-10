@@ -169,6 +169,14 @@ HTTP 404 hanya untuk eksekusi yang dipastikan tidak ada. Detail yang melampaui b
 
 Label `snapshot-and-routes-verified` merujuk pemeriksaan saat impor yang didukung readback berintegritas. Detail tidak menjalankan solver, mengukur ulang runtime, atau menentukan kelayakan akademik dari status lengkap maupun role pilot. Metrik absen tetap absen dan nol yang tercatat tetap nol. [Status verifikasi detail](14_TESTING_QA.md#38-formal-history-detail-read-only)
 
+### Ringkasan hasil formal per dataset
+
+Phase 6F.1 memakai proyeksi detail terverifikasi yang sama dan mengikuti urutan dataset di artefak. Identitas Case dan Matrix, hash, role, jumlah Order aktual, dan tingkat bukti tetap tersedia. Hitungan warm-up dan terukur terpisah. Setiap slot dihitung sebagai direncanakan. Aktual adalah jumlah attempt berhasil dan gagal. Belum lengkap mencakup attempt terinterupsi, hasil yang belum diketahui, dan slot yang belum tercatat dimulai.
+
+Ringkasan memakai rata-rata aritmetika setiap metrik dari attempt terukur yang berhasil dan memiliki nilai tercatat. Denominator `n` ditampilkan per metrik. Persentase memakai rata-rata persentase per attempt dari matriks berarah yang sama. Baseline NN nol membuat persentase tidak tersedia. Nilai nol yang tercatat tetap dihitung. Attempt gagal dan metriknya tetap dapat ditinjau pada tabel attempt. Rute valid dihitung di antara attempt terukur yang berhasil.
+
+Format `id-ID` berlaku pada tampilan meter, kilometer, persentase, dan milidetik. Ringkasan menampilkan kilometer untuk jarak mulai 1.000 meter. Tabel attempt memakai meter. Presisi data tersimpan dan proyeksi tetap utuh. Batch parsial mempertahankan slot tanpa hasil. Formal pilot dan artefak uji kapasitas penyimpanan berada di luar evaluasi utama. Role `evaluation` sendiri belum menetapkan kelayakan akademik. Ringkasan tidak menambah request atau pembacaan database. [Validasi offline 6F.1](14_TESTING_QA.md#39-ringkasan-hasil-formal-per-dataset)
+
 ### Pilot JustRouting dan urutan acceptance
 
 Izin provider bertanggal 28 November 2026 mencakup penyimpanan permanen untuk reproducibility akademik nonkomersial serta publikasi hasil turunan dan data matriks terpilih. Atribusi provider tetap dicantumkan pada keluaran akademik yang relevan. Status persetujuan rancangan akademik dan acceptance teknis tetap pending. [Bukti izin dan rencana pilot](34_OSRM_DISTANCE_CONTRACT.md#21-izin-akademik-just-routing-dan-rencana-pilot-11-titik)

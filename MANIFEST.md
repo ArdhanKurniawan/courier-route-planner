@@ -1,6 +1,6 @@
 # MANIFEST
 
-Actual filesystem bytes and SHA-256, updated 2026-12-06 for Formal History Detail and List Owner UAT. Scope: documentation-pack sources, MASTER_GUIDE.md and the Gate 1 closure report. MANIFEST.md is excluded to avoid a self-hash cycle. Regenerate after changing a covered source or its line endings.
+Actual filesystem bytes and SHA-256, updated 2026-12-10 for the Phase 6F.1 formal results summary. Scope: documentation-pack sources, MASTER_GUIDE.md and the Gate 1 closure report. MANIFEST.md is excluded to avoid a self-hash cycle. Regenerate after changing a covered source or its line endings.
 
 | File | Bytes | SHA-256 |
 |---|---:|---|
@@ -23,8 +23,8 @@ Actual filesystem bytes and SHA-256, updated 2026-12-06 for Formal History Detai
 | `docs/11_GIT_WORKFLOW.md` | 5479 | `297e2928f0b868a2acd70e05e9669cbf815f2066ad4c0f9a8f7aab6028be22a5` |
 | `docs/12_CI_CD_RELEASE.md` | 11481 | `2749d38ec8cdc5db652dea644421fa8a16564703240dca7c8ba2a5be325b79c3` |
 | `docs/13_SECURITY.md` | 5378 | `8854aeca3f9b1d7488a930022ce5fd4bb90d834fefc62a83a18ec8d8a6735035` |
-| `docs/14_TESTING_QA.md` | 85183 | `cb742efe9323419bdd55bd0c72c3c3342008e6c184b275f3dd5c59339103e1e9` |
-| `docs/15_RESEARCH_BENCHMARK_PROTOCOL.md` | 23753 | `a8675bf771a629cfa40a4d6c5c8a6e0f343aec1752bd98262c3831139c8abf04` |
+| `docs/14_TESTING_QA.md` | 86707 | `ee90fb43148cab8150e0aca80af97b2f23d1bfdb883bae12c2b4b412a5216b6d` |
+| `docs/15_RESEARCH_BENCHMARK_PROTOCOL.md` | 25246 | `7e8c681e703b5916bc7cfdeee2fb5fc5cfe11ab31914948b4286a4c1ded4d98a` |
 | `docs/16_OBSERVABILITY_RUNBOOK.md` | 4592 | `093866e6c665d45889946deb329304a179502586d1ba627291968b679dd0768a` |
 | `docs/17_SETUP_FROM_ZERO.md` | 25966 | `b77e1c42a26a2c02c02523bec7559558f07931991ecfe9a3f94fff31d9764b8b` |
 | `docs/18_ROADMAP_BACKLOG.md` | 12365 | `839fcfe1b8834c9babbadf405ee901d3afabe8070bf287912aaa2cd4f4521694` |
