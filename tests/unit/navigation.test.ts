@@ -49,6 +49,7 @@ describe("route planner navigation", () => {
     expect(hrefs).not.toContain("/benchmark-cases");
     expect(hrefs).not.toContain("/optimization");
     expect(hrefs).not.toContain("/experiments");
+    expect(hrefs).not.toContain("/results");
     expect([...hrefs].sort()).toEqual(
       domainRoutes
         .filter(
@@ -62,6 +63,7 @@ describe("route planner navigation", () => {
               "/benchmark-cases",
               "/optimization",
               "/experiments",
+              "/results",
             ].includes(href),
         )
         .sort(),

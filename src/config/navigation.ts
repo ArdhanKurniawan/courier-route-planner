@@ -56,5 +56,6 @@ export const plannedModules = navigationGroups
         "/benchmark-cases",
         "/optimization",
         "/experiments",
+        "/results",
       ].includes(item.href),
   );
