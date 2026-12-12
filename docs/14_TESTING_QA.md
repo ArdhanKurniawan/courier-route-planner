@@ -611,3 +611,9 @@ Owner mengamati INP sekitar 1.962,7 ms pada Freeze dan 1.844,3 ms pada generasi 
 ## 40. Ekspor CSV attempt formal
 
 **Phase 6F.2 — implementasi offline.** Tes mencakup CSV satu batch dengan semua slot terencana, termasuk batch parsial tanpa hasil dan batch dengan lebih dari 25 slot. Kasus mencakup hitungan dan identitas yang tidak konsisten, field berbahaya, presisi mentah, BIGINT, nilai kosong, dan atribusi. Tes UI memeriksa Blob, nama file, pelepasan object URL, pergantian pilihan, pencegahan unduhan ganda saat klik ganda atau Enter ditahan, percobaan ulang setelah gagal, serta jumlah request yang tetap. Tes jalur baca juga mencocokkan proyeksi versi algoritma dan sumber timer dengan artefak yang sudah tersedia serta memeriksa batas respons dan jumlah SELECT yang berlaku. [Skema dan batas ekspor](15_RESEARCH_BENCHMARK_PROTOCOL.md#ekspor-csv-attempt-formal)
+
+## 41. Results artefak lokal
+
+**Phase 6F.3 — implementasi offline.** Halaman admin Results memakai parser yang sama dengan preview Experiments. Tes dengan data sintetis mencakup file invalid, batas 12 MiB, pemilihan ulang, pembacaan kedaluwarsa, ketiadaan unggahan dan penyimpanan, tabel serta grafik, dan paginasi audit kegagalan lokal. Tes agregasi mencakup bobot dataset yang sama saat jumlah percobaan berhasil berbeda, denominator per metrik, slot parsial, nol dan nilai absen, Pilot, serta penolakan agregasi saat hash matriks atau ID Order berulang. [Kontrak Results](15_RESEARCH_BENCHMARK_PROTOCOL.md#results-artefak-lokal)
+
+Satu eksperimen lokal pada 12 Desember 2026 memakai enam dataset, 12 warm-up, dan 60 percobaan terukur. Seluruh 72 slot berhasil. Validator CLI offline selesai dengan exit code 0 dan tingkat bukti `preliminary`. Pemeriksaan lokal terpisah mencocokkan 144 tur dan biaya berarah dengan matriks beku. Artefak asli tetap privat dan dipakai untuk smoke test pembacaan tanpa menjalankan ulang eksperimen. Evaluasi bersifat deskriptif dan umpan balik dosen masih tertunda.

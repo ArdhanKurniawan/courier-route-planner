@@ -196,6 +196,14 @@ File memakai UTF-8 tanpa BOM, pemisah koma, CRLF hingga baris terakhir, dan esca
 
 Kolom dibatasi pada proyeksi ekspor. Koordinat, rute, JSONL asli, dan metadata mesin privat tetap di luar file. Nama file memakai label batch yang aman dan UUID eksekusi. Kredit tidak menambah baris di luar skema tabel. Ekspor mempertahankan role asli dan evidence artefak. Uji kapasitas penyimpanan dan pilot berada di luar evaluasi akademik utama.
 
+### Results artefak lokal
+
+Admin membuka `/results`, memilih satu file JSONL formal v1 hingga 12 MiB, lalu menekan **Validasi dan analisis**. Parser yang sama dengan preview Experiments memeriksa struktur, urutan, dan referensi internal di browser. Hasil tetap berlabel `preliminary`. Pemilihan file baru atau kegagalan validasi mengosongkan hasil sebelumnya. Isi file diproses di memori browser tanpa unggahan, penyimpanan browser, atau permintaan baru ke server. Formal History Detail dan CSV tetap memakai jalur baca tersimpan yang terpisah. Save History tetap nonaktif, sedangkan perintah publik `import` dan `readback` tetap `ACTIVATION_DISABLED`. [Cakupan pengujian](14_TESTING_QA.md#41-results-artefak-lokal)
+
+Rerata per dataset memakai percobaan terukur yang berhasil dan memiliki nilai terkait. Nilai nol tetap dihitung dan baseline NN nol membuat persentase absen. Persentase perbaikan merupakan rerata persentase berpasangan per percobaan. Warm-up, gagal, terinterupsi, tidak diketahui, dan belum berjalan tetap tercermin dalam coverage. Metrik percobaan gagal tersedia untuk audit. Grafik memakai angka yang sama dengan tabel. Presisi asal meter dan milidetik dipertahankan dan nilainya diformat `id-ID` saat ditampilkan. Timer `performance.now` mengukur pipeline Hybrid dan timer `injected` dilabeli sesuai artefak.
+
+Ringkasan per ukuran menggunakan jumlah Order aktual dan mencakup dataset berperan `evaluation` dari satu artefak. Rerata dataset yang memiliki nilai mendapat bobot sama per metrik. Jumlah dataset dan nilai percobaan yang berkontribusi ditampilkan. Artefak dengan Case, Matrix, atau hash input duplikat ditolak parser. Agregasi diblokir bila dataset evaluasi memiliki hash matriks yang sama atau berbagi ID Order. Depot bersama diperbolehkan. Peran deklaratif dan ID terpisah tidak membuktikan kelayakan akademik atau independensi geografis. Interpretasi tetap deskriptif tanpa klaim waktu pengiriman, optimalitas global, atau signifikansi.
+
 ### Pilot JustRouting dan urutan acceptance
 
 Izin provider bertanggal 28 November 2026 mencakup penyimpanan permanen untuk reproducibility akademik nonkomersial serta publikasi hasil turunan dan data matriks terpilih. Atribusi provider tetap dicantumkan pada keluaran akademik yang relevan. Status persetujuan rancangan akademik dan acceptance teknis tetap pending. [Bukti izin dan rencana pilot](34_OSRM_DISTANCE_CONTRACT.md#21-izin-akademik-just-routing-dan-rencana-pilot-11-titik)

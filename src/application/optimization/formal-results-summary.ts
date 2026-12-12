@@ -19,7 +19,7 @@ function attemptCounts(attempts: readonly Attempt[]) {
   };
 }
 
-function arithmeticMean(values: readonly (number | null | undefined)[]) {
+export function arithmeticMean(values: readonly (number | null | undefined)[]) {
   let sampleCount = 0;
   let mean = 0;
   for (const value of values) {
@@ -41,7 +41,14 @@ function measuredMetrics(succeeded: readonly Attempt[]) {
   };
 }
 
-export function summarizeFormalResults({ datasets, attempts, evidence }: FormalHistoryDetail) {
+export function summarizeFormalResults<
+  Dataset extends { datasetId: string },
+  Evidence extends FormalHistoryDetail["evidence"] | "preliminary",
+>({ datasets, attempts, evidence }: {
+  datasets: readonly Dataset[];
+  attempts: readonly Attempt[];
+  evidence: Evidence;
+}) {
   const byDataset = new Map<string, Record<Attempt["runRole"], Attempt[]>>();
   for (const attempt of attempts) {
     const roles = byDataset.get(attempt.datasetId) ?? { "warm-up": [], measured: [] };
