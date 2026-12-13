@@ -36,6 +36,7 @@ const uncertainMessage =
   "Hasil penyimpanan belum pasti. Periksa hasil pembuatan dengan request yang tersimpan.";
 const rejectedMessages: Readonly<Record<string, string>> = {
   GENERATION_DISABLED: "Pembuatan distance matrix dinonaktifkan.",
+  ACADEMIC_MATRIX_REQUIRED: "Pilih mode riset JustRouting dan konfirmasi koordinat akademik.",
   SNAP_INVALID: "Validasi snapping gagal. Periksa koordinat Benchmark Case.",
   UNREACHABLE: "Ada pasangan titik yang tidak dapat dirutekan oleh OSRM.",
   INVALID_MATRIX: "Distance matrix dari OSRM gagal divalidasi.",
@@ -217,7 +218,7 @@ export function useMatrixGeneration({
     onSaved(receipt);
   }
 
-  async function generate(selection: MatrixProviderSelection) {
+  async function generate(selection: MatrixProviderSelection, academicCoordinatesApproved = false) {
     if (disabled || locked.current || readPending() !== null) return;
     const lockedProvider = selection.mode === "research" ? selection.provider : undefined;
     const modeLabel = lockedProvider
@@ -245,7 +246,12 @@ export function useMatrixGeneration({
       const { data } = await fetchBenchmark<{ data: unknown }>(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ requestId: request.requestId, expectedInputHash: inputHash, selection }),
+        body: JSON.stringify({
+          requestId: request.requestId,
+          expectedInputHash: inputHash,
+          selection,
+          ...(academicCoordinatesApproved && { academicCoordinatesApproved: true }),
+        }),
       });
       acceptReceipt(data, request);
     } catch (failure) {

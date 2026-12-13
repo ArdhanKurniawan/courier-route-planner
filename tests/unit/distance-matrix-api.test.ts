@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   GET,
   POST,
@@ -18,6 +18,7 @@ import type { StoredDistanceMatrix } from "@/lib/validation/distance-matrix";
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   config: vi.fn(),
+  manager: vi.fn(),
   findCase: vi.fn(),
   generate: vi.fn<DistanceMatrixProvider["generate"]>(),
   bindSelection: vi.fn(),
@@ -43,11 +44,7 @@ vi.mock("@/db/repositories/distance-matrix-repository", () => ({
   createDistanceMatrixRepository: () => mocks,
 }));
 vi.mock("@/infrastructure/matrix-provider-manager", () => ({
-  createMatrixProviderManager: () => ({
-    maxPoints: 51,
-    providers: ["just-routing", "osrm-plus"],
-    generate: mocks.generate,
-  }),
+  createMatrixProviderManager: mocks.manager,
 }));
 vi.mock("@/lib/security/distance-matrix-quota", () => ({
   createDistanceMatrixQuota: () => ({ bindSelection: mocks.bindSelection }),
@@ -169,7 +166,12 @@ beforeEach(() => {
     return "allowed";
   });
   mocks.auth.mockResolvedValue({ origin });
-  mocks.config.mockReturnValue([{}]);
+  mocks.config.mockReturnValue([{ id: "just-routing" }]);
+  mocks.manager.mockReturnValue({
+    maxPoints: 51,
+    providers: ["just-routing", "osrm-plus"],
+    generate: mocks.generate,
+  });
   mocks.findCase.mockResolvedValue(benchmark);
   mocks.findById.mockImplementation(
     async (caseId, id) =>
@@ -204,6 +206,90 @@ beforeEach(() => {
     })),
     nextCursor: null,
   }));
+});
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe("Production academic Distance Matrix API", () => {
+  const selection = { mode: "research", provider: "just-routing" };
+  const request = { requestId, expectedInputHash: benchmark.inputHash };
+
+  beforeEach(() => {
+    vi.stubEnv("APP_ENV", "production");
+    mocks.manager.mockReturnValue({
+      maxPoints: 51,
+      providers: ["just-routing"],
+      generate: mocks.generate,
+    });
+  });
+
+  it.each([
+    { academicCoordinatesApproved: true },
+    { selection: { mode: "operational" }, academicCoordinatesApproved: true },
+    { selection: { mode: "research", provider: "osrm-plus" }, academicCoordinatesApproved: true },
+    { selection },
+  ])("rejects unapproved scope before case or quota access (%j)", async (input) => {
+    const response = await POST(post({ ...request, ...input }), caseContext);
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: "ACADEMIC_MATRIX_REQUIRED" } });
+    expect(mocks.findCase).not.toHaveBeenCalled();
+    expect(mocks.bindSelection).not.toHaveBeenCalled();
+    expect(mocks.generate).not.toHaveBeenCalled();
+  });
+
+  it("advertises the academic policy and keeps the locked matrix and recovery contract", async () => {
+    mocks.generate.mockResolvedValue(buildDistanceMatrixSnapshot({
+      ...snapshotInput,
+      endpoint: "https://api.justrouting.tech/",
+      provenance: { ...snapshotInput.provenance, actualProvider: "just-routing" },
+    }));
+    const list = await GET(get(), caseContext);
+    await expect(list.json()).resolves.toMatchObject({
+      academicOnly: true, generationAvailable: true, generationProviders: ["just-routing"],
+    });
+    const body = { ...request, selection, academicCoordinatesApproved: true };
+    expect((await POST(post(body, { Origin: "https://other.invalid" }), caseContext)).status).toBe(403);
+    expect((await POST(post({ ...body, requestId: "not-a-uuid" }), caseContext)).status).toBe(400);
+    expect((await POST(post({ ...body, expectedInputHash: "0".repeat(64) }), caseContext)).status).toBe(409);
+    expect(mocks.bindSelection).not.toHaveBeenCalled();
+    const created = await POST(post(body), caseContext);
+    expect(created.status).toBe(201);
+    await expect(created.json()).resolves.toMatchObject({
+      data: { provenance: { generationMode: "research", actualProvider: "just-routing" } },
+    });
+    expect((await POST(post(body), caseContext)).status).toBe(201);
+    const recovered = await GET(get("?requestId=" + requestId), caseContext);
+    await expect(recovered.json()).resolves.toMatchObject({ data: { requestId, id: matrixId } });
+    expect(mocks.generate).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not dispatch a valid academic request while generation is disabled", async () => {
+    mocks.config.mockReturnValue([]);
+    const response = await POST(post({ ...request, selection, academicCoordinatesApproved: true }), caseContext);
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: "GENERATION_DISABLED" } });
+    expect(mocks.bindSelection).not.toHaveBeenCalled();
+    expect(mocks.generate).not.toHaveBeenCalled();
+  });
+});
+
+it("constructs the active Testing provider manager with JustRouting only", async () => {
+  const primary = { id: "just-routing" };
+  mocks.config.mockReturnValue([primary, { id: "osrm-plus" }]);
+  expect((await GET(get(), caseContext)).status).toBe(200);
+  expect(mocks.manager).toHaveBeenCalledExactlyOnceWith([primary], expect.any(Object));
+});
+
+it("keeps runtime generation disabled when only dormant OSRMPlus is configured", async () => {
+  mocks.config.mockReturnValue([{ id: "osrm-plus" }]);
+  const list = await GET(get(), caseContext);
+  await expect(list.json()).resolves.toMatchObject({
+    academicOnly: false, generationAvailable: false,
+  });
+  expect((await POST(post(), caseContext)).status).toBe(503);
+  expect(mocks.manager).not.toHaveBeenCalled();
+  expect(mocks.bindSelection).not.toHaveBeenCalled();
+  expect(mocks.generate).not.toHaveBeenCalled();
 });
 
 describe("Distance Matrix admin API", () => {
@@ -433,6 +519,7 @@ describe("Distance Matrix admin API", () => {
       data: [],
       nextCursor: null,
       generationAvailable: false,
+      academicOnly: false,
     });
     expect(mocks.generate).not.toHaveBeenCalled();
     expect(mocks.bindSelection).not.toHaveBeenCalled();

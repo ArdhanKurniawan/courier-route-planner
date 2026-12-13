@@ -1,6 +1,8 @@
 import "server-only";
 
 import { z } from "zod";
+import { assertDepotEnvironment } from "@/config/depot-env";
+import { DatabaseConfigError } from "@/config/db-env";
 import {
   distanceMatrixPointLimit,
   matrixProviderEndpoints,
@@ -26,6 +28,12 @@ export type MatrixProviderConfig = MatrixOsrmConfig & Readonly<{
 
 type Environment = Record<string, string | undefined>;
 const daySeconds = 86_400;
+// Each environment reserves from its own Redis with the same provider account.
+const justRoutingQuota = Object.freeze({
+  requests: 40,
+  requestWindowSeconds: daySeconds,
+  requestsPerSecond: 2,
+});
 // A rolling 31-day application cap is conservative for a calendar quota.
 const monthSeconds = 31 * daySeconds;
 const positiveInt = z.string().regex(/^[1-9]\d{0,5}$/u).transform(Number);
@@ -100,17 +108,32 @@ export function getMatrixProviderConfigs(
 ): readonly MatrixProviderConfig[] {
   if (
     env.DISTANCE_MATRIX_GENERATION !== "1" ||
-    env.APP_ENV !== "testing" || env.NODE_ENV !== "production" ||
-    env.VERCEL !== "1" || env.VERCEL_ENV !== "preview" ||
-    env.VERCEL_TARGET_ENV !== "preview" || env.VERCEL_GIT_COMMIT_REF !== "testing"
-  )
-    return [];
+    env.NODE_ENV !== "production" || env.VERCEL !== "1"
+  ) return [];
+
+  const testing =
+    env.APP_ENV === "testing" && env.VERCEL_ENV === "preview" &&
+    env.VERCEL_TARGET_ENV === "preview" && env.VERCEL_GIT_COMMIT_REF === "testing";
+  const academicProduction =
+    env.DISTANCE_MATRIX_PRODUCTION_ACADEMIC === "1" &&
+    env.APP_ENV === "production" && env.VERCEL_ENV === "production" &&
+    env.VERCEL_TARGET_ENV === "production" && env.VERCEL_GIT_COMMIT_REF === "main";
+  if (!testing && !academicProduction) return [];
+  if (academicProduction) {
+    try {
+      assertDepotEnvironment(env);
+    } catch (error) {
+      if (error instanceof DatabaseConfigError) return [];
+      throw error;
+    }
+  }
   const snapRadius = radius.safeParse(env.DISTANCE_MATRIX_OSRM_SNAP_RADIUS_M);
   if (!snapRadius.success) return [];
   const primary = providerConfig(
     env, "just-routing", "DISTANCE_MATRIX_JUST_ROUTING", snapRadius.data,
-    { requests: 100, requestWindowSeconds: daySeconds, requestsPerSecond: 5 },
+    justRoutingQuota,
   );
+  if (academicProduction) return primary ? [primary] : [];
   const quota = osrmPlusQuota(env);
   const secondary = quota && providerConfig(
     env, "osrm-plus", "DISTANCE_MATRIX_OSRM_PLUS", snapRadius.data, quota,

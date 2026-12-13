@@ -629,3 +629,9 @@ Setelah perubahan finalisasi masuk ke Testing, cakupan minimum Phase 6G mengguna
 3. Masuk sebagai admin dari header, buka dua halaman terlindungi termasuk satu halaman selain Depot, lalu gunakan Keluar di header. Pastikan kembali ke login. Uji tombol Back dan buka langsung halaman terlindungi untuk memastikan keduanya meminta sesi baru. Verifikasi Depot hanya memiliki aksi Keluar dari header. Cakupan kegagalan request dan penekanan berulang tersedia di tes offline.
 
 [Status aktif dan risiko rilis](18_ROADMAP_BACKLOG.md#phase-6g--penerimaan-mvp-dan-rilis)
+
+## 43. Kandidat Production akademik
+
+Koreksi privilege MIGRATOR Production diterima berdasarkan bukti owner. Scope literal Production mempertahankan `CREATE`, `SELECT`, `INSERT`, `ALTER`, `INDEX`, dan `REFERENCES`, dengan `USAGE` global. Grant `ALTER` dan `INDEX` pada scope tambahan telah dicabut. Database Production masih pada prefix `0002`. Migration `0003`–`0007` memerlukan persetujuan tersendiri.
+
+Validasi offline kandidat mencakup guard Production yang default tertutup, scope admin riset JustRouting dan persetujuan koordinat, parameter tetap 40/2 yang diteruskan ke reservasi, reaksi saat Redis tidak tersedia atau kuota habis, serta pembacaan dan recovery snapshot. Tes Redis mock memeriksa satu reservasi atomik dan key yang konsisten antar-klien. Status ini belum mencakup aktivasi, cutover, atau UAT Production. [Scope, konfigurasi, dan urutan cutover](34_OSRM_DISTANCE_CONTRACT.md#23-production-akademik-dengan-satu-key-justrouting)

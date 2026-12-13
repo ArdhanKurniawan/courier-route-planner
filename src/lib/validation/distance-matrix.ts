@@ -18,6 +18,7 @@ export const distanceMatrixGenerate = z.strictObject({
   requestId: matrixRequestId,
   expectedInputHash: z.string().regex(/^[a-f0-9]{64}$/u),
   selection: matrixProviderSelection.optional(),
+  academicCoordinatesApproved: z.literal(true).optional(),
 });
 export const distanceMatrixQuery = z.strictObject({
   after: depotId.optional(),

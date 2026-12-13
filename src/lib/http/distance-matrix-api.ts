@@ -13,7 +13,8 @@ import { runBenchmarkRequest } from "./benchmark-case-api";
 import { HttpError } from "./request-security";
 
 export function distanceMatrixService() {
-  const configs = getMatrixProviderConfigs();
+  // Keep the historical multi-provider adapter available without offering OSRMPlus here.
+  const configs = getMatrixProviderConfigs().filter(({ id }) => id === "just-routing");
   const auth = configs.length > 0 ? parseAuthConfig(process.env) : null;
   const quota = auth
     ? createDistanceMatrixQuota({ url: auth.redisUrl, token: auth.redisToken })

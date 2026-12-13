@@ -78,8 +78,8 @@ const summary = {
 const data = (value: unknown) => Response.json({ data: value });
 const error = (code: string, status: number) =>
   Response.json({ error: { code } }, { status });
-function history(generationAvailable = true, items: unknown[] = [], generationProviders?: string[]) {
-  return Response.json({ data: items, nextCursor: null, generationAvailable, generationProviders });
+function history(generationAvailable = true, items: unknown[] = [], generationProviders = ["just-routing"]) {
+  return Response.json({ data: items, nextCursor: null, generationAvailable, generationProviders, academicOnly: false });
 }
 
 const fetcher = vi.fn<typeof fetch>();
@@ -104,6 +104,64 @@ function generateButton() {
 }
 
 describe("Distance matrix on a stored Benchmark Case", () => {
+  it("keeps history readable and blocks generation when the mode policy is missing", async () => {
+    fetcher
+      .mockImplementationOnce(async () => data(storedCase))
+      .mockImplementationOnce(async () => Response.json({
+        data: [summary], nextCursor: null, generationAvailable: true,
+        generationProviders: ["just-routing"],
+      }));
+    render(<BenchmarkCaseDetail caseId={caseId} />);
+    expect(await screen.findByRole("button", { name: "Lihat matriks #" + matrixId })).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Mode pembuatan" })).not.toBeInTheDocument();
+    const button = await generateButton();
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(postCalls()).toHaveLength(0);
+  });
+
+  it("keeps history readable and blocks generation when advertised providers are invalid", async () => {
+    fetcher
+      .mockImplementationOnce(async () => data(storedCase))
+      .mockImplementationOnce(async () => history(true, [summary], ["unrecognized"]));
+    render(<BenchmarkCaseDetail caseId={caseId} />);
+    expect(await screen.findByRole("button", { name: "Lihat matriks #" + matrixId })).toBeInTheDocument();
+    expect(await generateButton()).toBeDisabled();
+    expect(postCalls()).toHaveLength(0);
+  });
+
+  it("offers only academic JustRouting, with explicit coordinate approval before dispatch", async () => {
+    const academicHistory = () => Response.json({
+      data: [], nextCursor: null, generationAvailable: true,
+      academicOnly: true, generationProviders: ["just-routing"],
+    });
+    fetcher
+      .mockImplementationOnce(async () => data(storedCase))
+      .mockImplementationOnce(async () => academicHistory())
+      .mockImplementationOnce(async () => data({
+        ...storedMatrix,
+        provenance: { ...storedMatrix.provenance, actualProvider: "just-routing" },
+      }))
+      .mockImplementationOnce(async () => academicHistory());
+    render(<BenchmarkCaseDetail caseId={caseId} />);
+
+    const approval = await screen.findByRole("checkbox", { name: /non-sensitif/i });
+    expect(screen.queryByRole("combobox", { name: "Mode pembuatan" })).not.toBeInTheDocument();
+    const button = await generateButton();
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(postCalls()).toHaveLength(0);
+    fireEvent.click(approval);
+    fireEvent.click(button);
+    expect(JSON.parse(String(postCalls()[0][1]?.body))).toEqual({
+      requestId,
+      expectedInputHash: inputHash,
+      selection: { mode: "research", provider: "just-routing" },
+      academicCoordinatesApproved: true,
+    });
+    expect(await screen.findByText("Distance matrix tersimpan.")).toBeInTheDocument();
+  });
+
   it("requires explicit confirmation, prevents duplicate submits and displays the new immutable snapshot", async () => {
     let finish!: (response: Response) => void;
     fetcher

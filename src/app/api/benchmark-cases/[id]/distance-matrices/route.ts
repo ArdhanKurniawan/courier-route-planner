@@ -8,7 +8,7 @@ import {
   distanceMatrixService,
   runDistanceMatrixRequest,
 } from "@/lib/http/distance-matrix-api";
-import { privateJson, readJson } from "@/lib/http/request-security";
+import { HttpError, privateJson, readJson } from "@/lib/http/request-security";
 import { requireAdmin } from "@/lib/security/admin";
 import { depotId } from "@/lib/validation/depot";
 import {
@@ -36,7 +36,11 @@ export function GET(request: Request, context: Context) {
       });
     }
     const query = distanceMatrixQuery.parse(params);
-    return privateJson(await distanceMatrixService().list(id, query));
+    const page = await distanceMatrixService().list(id, query);
+    return privateJson({
+      ...page,
+      academicOnly: process.env.APP_ENV === "production",
+    });
   });
 }
 
@@ -46,6 +50,16 @@ export function POST(request: Request, context: Context) {
     assertBenchmarkFreezeOrigin(request, origin);
     const id = depotId.parse((await context.params).id);
     const input = distanceMatrixGenerate.parse(await readJson(request, 4096));
+    if (
+      process.env.APP_ENV === "production" &&
+      (input.selection?.mode !== "research" ||
+        input.selection.provider !== "just-routing" ||
+        !input.academicCoordinatesApproved)
+    ) {
+      throw new HttpError(
+        403, "ACADEMIC_MATRIX_REQUIRED", "Select JustRouting research mode and confirm the academic coordinates.",
+      );
+    }
     try {
       const service = distanceMatrixService();
       const args = [

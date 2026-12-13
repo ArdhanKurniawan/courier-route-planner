@@ -184,6 +184,8 @@ export function createDistanceMatrixService(
       }
       if (!provider || !requestBinder)
         throw new DistanceMatrixError("GENERATION_DISABLED");
+      if (selection?.mode === "research" && provider.providers && !provider.providers.includes(selection.provider))
+        throw new DistanceMatrixError("PROVIDER_UNAVAILABLE");
       const nodes = frozenNodes(benchmarkCase);
       if (nodes.length > provider.maxPoints)
         throw new DistanceMatrixError("POINT_LIMIT");
