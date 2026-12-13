@@ -10,6 +10,7 @@ import {
 export function createOrderService(
   repo: OrderRepository,
   clock: () => Date = () => new Date(),
+  dummyMutations?: Pick<OrderRepository, "update" | "remove">,
 ) {
   async function read<T>(operation: () => Promise<T>) {
     try {
@@ -35,6 +36,16 @@ export function createOrderService(
   async function parent(scenarioId: bigint) {
     if (!(await repo.hasScenario(scenarioId)))
       throw new OrderError("NOT_FOUND");
+  }
+  async function mutationTarget(scenarioId: bigint, id: bigint) {
+    const source = await read(async () => {
+      const row = await repo.findById(scenarioId, id);
+      if (!row) throw new OrderError("NOT_FOUND");
+      return scoped(row, scenarioId, id).source;
+    });
+    if (source === "manual") return { source, mutations: repo };
+    if (!dummyMutations) throw new OrderError("UNAVAILABLE");
+    return { source, mutations: dummyMutations };
   }
   return {
     listOrders: (scenarioId: bigint, query: OrderListQuery) =>
@@ -89,19 +100,16 @@ export function createOrderService(
     },
     updateOrder: async (scenarioId: bigint, id: bigint, raw: unknown) => {
       const input = parseOrderInput(raw);
-      await read(async () => {
-        const row = await repo.findById(scenarioId, id);
-        if (!row) throw new OrderError("NOT_FOUND");
-        scoped(row, scenarioId, id);
-      });
+      const { source, mutations } = await mutationTarget(scenarioId, id);
       const affected = await write(() =>
-        repo.update(scenarioId, id, { ...input, updatedAt: clock() }),
+        mutations.update(scenarioId, id, { ...input, updatedAt: clock() }),
       );
       try {
         const row = await repo.findById(scenarioId, id);
-        if (!row && affected === 0) throw new OrderError("NOT_FOUND");
-        if (!row) throw Error();
-        return scoped(row, scenarioId, id);
+        const order = row && scoped(row, scenarioId, id);
+        if (order?.source === source) return order;
+        if (affected === 0) throw new OrderError("NOT_FOUND");
+        throw Error();
       } catch (error) {
         if (error instanceof OrderError && error.code === "NOT_FOUND")
           throw error;
@@ -109,7 +117,8 @@ export function createOrderService(
       }
     },
     deleteOrder: async (scenarioId: bigint, id: bigint) => {
-      if ((await write(() => repo.remove(scenarioId, id))) === 0)
+      const { mutations } = await mutationTarget(scenarioId, id);
+      if ((await write(() => mutations.remove(scenarioId, id))) === 0)
         throw new OrderError("NOT_FOUND");
     },
   };

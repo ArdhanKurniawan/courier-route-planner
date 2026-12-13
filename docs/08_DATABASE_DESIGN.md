@@ -171,86 +171,79 @@ generated_at DATETIME
 
 Metadata pendamping perlu merekam unit=meter, directed semantics, serialization/contract version, provider request options, original/snapped-coordinate evidence, serta OSRM/network version/extract provenance bila tersedia. Detail penyimpanan metadata ditetapkan saat task schema; jangan menganggap informasi unavailable sebagai known.
 
-Rules: NxN termasuk depot, diagonal zero, finite nonnegative values, no null/unreachable; no symmetry requirement. Common ACO eligibility mengikuti docs/33. Snapshot/hash bersifat immutable. Matrix regeneration menciptakan row/snapshot baru, tidak mengubah history. Jangan menghitung ulang matrix lama lewat OSRM pada saat replay benchmark.
+Rules: NxN termasuk depot, diagonal zero, finite nonnegative values, no null/unreachable; no symmetry requirement. Zero off-diagonal dilaporkan untuk review kualitas data sesuai docs/34. Snapshot/hash bersifat immutable. Matrix regeneration menciptakan row/snapshot baru, tidak mengubah history. Jangan menghitung ulang matrix lama lewat OSRM pada saat replay benchmark.
+
+Migrasi `0005_distance_matrices` menambahkan penyimpanan append-only dengan FK `RESTRICT` ke Benchmark Case. UUID request unik per case mencegah dua snapshot pada replay request yang sama. Generasi ulang dengan UUID baru membuat row baru, meski hash kontennya identik. Indeks case dan ID mendukung paginasi riwayat. Pemeriksaan detail dan recovery menghitung ulang hash serta memeriksa node terhadap Benchmark Case tersimpan. Penerapan migrasi ini telah diverifikasi di Testing. [Kontrak dan aktivasi provider](34_OSRM_DISTANCE_CONTRACT.md)
 
 ## 8. `experiments`
 
-Satu konfigurasi algoritma terhadap satu benchmark case.
+Kandidat migrasi additive `0006_optimization_results` menambahkan tiga tabel di bagian 8–10. Status Phase 6B adalah implementasi offline. Penerapan migrasi dan acceptance TiDB Testing memerlukan persetujuan terpisah.
+
+Satu eksperimen menyimpan identitas konfigurasi dan frozen input.
 
 ```text
 id BIGINT PK
-benchmark_case_id BIGINT FK
-algorithm VARCHAR
-distance_matrix_id BIGINT FK
-matrix_hash CHAR(64)
-algorithm_version VARCHAR
-parameters_json JSON
-planned_run_count INT
-status VARCHAR
-best_distance_m DOUBLE NULL
-mean_distance_m DOUBLE NULL
-median_distance_m DOUBLE NULL
-stddev_distance_m DOUBLE NULL
-mean_execution_time_ms DOUBLE NULL
-created_at
-completed_at NULL
+request_id VARCHAR(36) UNIQUE
+benchmark_case_id BIGINT FK RESTRICT
+distance_matrix_id BIGINT FK RESTRICT
+input_hash VARCHAR(64)
+matrix_hash VARCHAR(64)
+algorithm VARCHAR(16) -- NN_2OPT
+algorithm_version VARCHAR(64) -- nn-two-opt/v1
+created_at DATETIME(3) -- UTC
 ```
 
-Algorithm initial values:
+Repo memeriksa pemilik matrix dan hash referensi dalam transaksi. Service memvalidasi ulang canonical input dari Benchmark Case, matrix hash, dan frozen node order sebelum memanggil solver. Actual provider, profile, opsi, snapping, serta provenance tersedia dari snapshot immutable yang direferensikan. Tidak ada salinan matrix atau konfigurasi provider pada eksperimen. Indeks mendukung kedua FK. Unique `(id, benchmark_case_id)` menjadi target FK gabungan dari run.
 
-```text
-NN_2OPT
-ACO
-```
-
-Application wajib memastikan distance_matrix_id milik benchmark_case_id yang sama dan recorded matrix_hash sesuai content. Experiments NN_2OPT dan ACO yang dibandingkan mereferensikan matrix snapshot/hash yang sama. Node mapping diperiksa terhadap benchmark_case_points; FK ID saja tidak membuktikan fairness.
-
-parameters_json menyimpan seluruh explicit ACO configuration, PRNG/version dan run policy. Calibration/evaluation case identities harus terpisah pada experiment metadata. Planned formal counts: 30 ACO measured runs dan 30 NN_2OPT timing repetitions; satu deterministic route quality NN cukup. Catat 5 warm-ups secara terpisah dari measured results dan tandai run role bila disimpan. Jangan menghitung warm-up sebagai measured run.
+Replay UUID eksperimen dengan identitas yang sama mengembalikan record yang sudah committed. UUID yang sama dengan identitas berbeda menghasilkan `REQUEST_CONFLICT`. Jumlah run, warm-up, dan metode statistik menunggu validasi akademik. Phase 6B menyimpan hasil mentah tanpa aggregate otomatis.
 
 ## 9. `experiment_runs`
 
 ```text
 id BIGINT PK
-experiment_id BIGINT FK
+experiment_id BIGINT
+benchmark_case_id BIGINT
+request_id VARCHAR(36)
 run_number INT
-run_role VARCHAR  -- measured/warmup
-attempt INT  -- starts at 1; append on retry, never overwrite
-random_seed BIGINT NULL
-status VARCHAR
-total_distance_m DOUBLE NULL
+attempt_number INT
+status VARCHAR(16) -- succeeded/failed
+timing_kind VARCHAR(32) -- operational-demo
+baseline_distance_m DOUBLE NULL
+hybrid_distance_m DOUBLE NULL
+distance_saved_m DOUBLE NULL
+improvement_percentage DOUBLE NULL
 execution_time_ms DOUBLE NULL
-iteration_count INT NULL
-route_hash CHAR(64) NULL
-error_code VARCHAR NULL
-error_message TEXT NULL
-started_at
-completed_at NULL
+customer_count INT NULL
+visited_customer_count INT NULL
+route_valid BOOLEAN NULL
+two_opt_passes INT NULL
+accepted_improvements INT NULL
+failure_code VARCHAR(64) NULL
+started_at DATETIME(3)
+completed_at DATETIME(3)
 ```
 
-`iteration_count` adalah optional diagnostic ACO yang memetakan `diagnostics.iterationsCompleted` sesuai [docs/33](33_ALGORITHM_SPECIFICATION.md#6-output-and-routevalidator); untuk NN_2OPT tetap NULL. Jangan menyimpan twoOptPasses atau acceptedImprovements sebagai iteration_count. Penyimpanan diagnostic lain ditetapkan hanya bila diperlukan pada task schema.
+FK `(experiment_id, benchmark_case_id)` mengikat run pada Benchmark Case milik eksperimen. Unique `(experiment_id, request_id)` menjamin satu record per UUID pada eksperimen. Unique `(experiment_id, run_number, attempt_number)` melindungi slot attempt. Unique `(id, benchmark_case_id)` menjadi target FK route point.
 
-Unique:
+Run baru memakai nomor run baru dan attempt 1. Retry eksplisit memakai UUID baru dan attempt berikutnya setelah attempt gagal yang sudah committed. Percobaan lama dipertahankan. Replay UUID dan slot yang sama mengembalikan record yang sudah tersimpan. Pergantian slot pada UUID yang sama menghasilkan `REQUEST_CONFLICT`. Slot yang dipakai UUID lain atau retry tanpa pendahulu gagal menghasilkan `ATTEMPT_CONFLICT`. Request serentak dapat menjalankan solver sebelum salah satunya selesai commit. Constraint memastikan satu record per UUID dan slot.
 
-```text
-UNIQUE(experiment_id, run_role, run_number, attempt)
-```
-
-run_number mengidentifikasi planned run dalam role-nya. Retry run measured #7 tetap memakai run_number=7 dan predetermined seed yang sama, dengan attempt baru; record failed sebelumnya dipertahankan. Export menyertakan role/attempt, dan summary hanya memakai satu resolved successful attempt per planned measured run, bukan menghitung retries sebagai tambahan sample. Attempt selection/resolution dan alasan rerun dicatat. Warm-up memakai role tersendiri jika dipersist; tidak masuk planned measured count atau statistik. Ini klarifikasi conceptual storage untuk retention policy, bukan migration aktual atau schema benchmark_batches baru.
-
-Simpan semua successful, poor-valid, failed/interrupted run records beserta predetermined seed dan failure reason. Failure tidak diberi distance/time nol palsu. Ringkasan dapat direkomputasi dari raw runs: quality mean/median/best/worst/SD/range/CV dan timing mean/median/SD. Field ringkasan tambahan boleh dihitung dari raw data; tidak memerlukan pemaksaan tabel besar baru.
+Service hanya menyimpan kode kegagalan solver yang diizinkan dengan identitas input terverifikasi. Metrik dan route points kosong pada failure. Persentase berstatus `NULL` pada sukses dengan baseline nol. Timestamp UTC mencatat awal pemanggilan service optimasi dan penyelesaian outcome sebelum penyimpanan. `execution_time_ms` hanya waktu Hybrid dari Phase 6A dan diberi label `operational-demo`. Warm-up, measured roles, dan formal benchmark runner berada di tahap berikutnya. [Kontrak solver](33_ALGORITHM_SPECIFICATION.md#6-output-and-routevalidator)
 
 ## 10. `experiment_route_points`
 
 ```text
-id BIGINT PK
-experiment_run_id BIGINT FK
+experiment_run_id BIGINT
+benchmark_case_id BIGINT
+route_kind VARCHAR(16) -- baseline/hybrid
 sequence_number INT
-benchmark_case_point_id BIGINT FK
+node_index INT
 distance_from_previous_m DOUBLE NULL
-created_at
+PRIMARY KEY (experiment_run_id, route_kind, sequence_number)
 ```
 
-Closed tour dapat direkonstruksi dari sequence.
+FK gabungan `(experiment_run_id, benchmark_case_id)` mengacu ke run dan `(benchmark_case_id, node_index)` mengacu ke unique key `benchmark_case_points(case_id, node_index)`. Keduanya `RESTRICT` untuk update dan delete. Dua indeks child mendukung FK tersebut. Ini mengikat titik rute ke case yang sama melalui schema, termasuk saat source IDs pada tabel operasional bertumpang tindih.
+
+Setiap sequence terindeks dari nol, memuat depot pada awal dan akhir, dan mencatat biaya berarah setiap leg termasuk edge terakhir. Leg pertama berstatus `NULL`. Service memeriksa kedua closed tour, menghitung biaya dari frozen matrix, dan memvalidasi metrik hasil. Run sukses dan kedua sequence diinsert serta dibaca balik dalam satu transaksi. Error sebelum commit memicu rollback. `COMMIT_UNKNOWN` atau `ROLLBACK_UNKNOWN` membawa UUID untuk recovery read-only. Hasil recovery kosong belum membuktikan outcome definitif, sehingga aplikasi tidak boleh melakukan retry otomatis. TiDB DDL dapat berlaku per statement. Jika aplikasi migrasi terhenti sebagian, periksa ledger dan metadata schema sebelum menentukan pemulihan.
 
 ## 11. Optional `users`
 
@@ -287,3 +280,27 @@ Dev/testing boleh reset. Production research history jangan dihapus tanpa backup
 ## 15. Optional future consideration
 
 `benchmark_batches` boleh dievaluasi nanti untuk pengelompokan eksperimen. Bukan schema wajib yang telah disetujui dan tidak menggantikan scenario/case/matrix/experiment boundaries. Tidak ada actual migration pada task documentation sync.
+
+## 16. Proposal persistence eksperimen formal Phase 6E.2
+
+Phase 6E.3B menyiapkan migration `0007` dan memverifikasi kontrak `formal-benchmark-record/v1`, codec byte, serta [repository fisik](../src/db/repositories/formal-experiment-repository.ts) secara offline. Migration `0006` tetap menyimpan eksperimen `operational-demo`.
+
+**Status Testing 29 November 2026: migration `0007` SUCCESS + VERIFIED.** Ketiga tabel diverifikasi kosong. TiDB juga membuat indeks pendukung implisit `formal_datasets_case_fk` dan `formal_datasets_matrix_fk`. Pertahankan keduanya dan sertakan dalam evaluasi storage/RU. Acceptance penyimpanan fisik tetap **NOT VERIFIED**. [Bukti apply dan readback](14_TESTING_QA.md#33-phase-6e3c-migration-0007-testing)
+
+| Tabel dalam migration 0007 | Kolom, key, dan kebutuhan baca |
+|---|---|
+| `formal_experiment_batches` | `id BIGINT` signed auto-increment PK. `batch_id VARCHAR(64)`, `environment_ref CHAR(36)` UUID kanonis, `artifact_sha256 CHAR(64)`, `record_version VARCHAR(64)`, `status VARCHAR(16)`, `artifact_byte_count INT UNSIGNED`, `chunk_count SMALLINT UNSIGNED`, `observed_record_count SMALLINT UNSIGNED`, `tail_byte_count INT UNSIGNED`, `started_at DATETIME(3)`, `completed_at DATETIME(3) NULL`, `imported_at DATETIME(3)`, serta `summary_json JSON` berisi counter turunan. `UNIQUE(batch_id, environment_ref)`. Semua kolom lain `NOT NULL`. |
+| `formal_experiment_batch_datasets` | `batch_pk BIGINT`, `dataset_ordinal SMALLINT UNSIGNED`, `dataset_id VARCHAR(64)`, `role VARCHAR(16)`, `benchmark_case_id BIGINT`, `distance_matrix_id BIGINT`, `input_hash CHAR(64)`, `matrix_hash CHAR(64)`, seluruhnya `NOT NULL`. PK `(batch_pk, dataset_ordinal)`, `UNIQUE(batch_pk, dataset_id)`. FK update/delete `RESTRICT` ke batch, Case, dan Matrix. Indeks child pada `benchmark_case_id` dan `distance_matrix_id`. |
+| `formal_experiment_artifact_chunks` | `batch_pk BIGINT`, `chunk_ordinal SMALLINT UNSIGNED`, `payload MEDIUMBLOB`, seluruhnya `NOT NULL`. PK `(batch_pk, chunk_ordinal)`. FK update/delete `RESTRICT` ke batch. |
+
+Gunakan `CHARACTER SET ascii COLLATE ascii_bin` secara eksplisit untuk label batch/dataset, UUID dan digest. Unique execution key memuat maksimum 100 byte nilai ASCII sebelum overhead indeks. Validator membatasi label ke karakter ASCII tanpa spasi dan menormalisasi identitas UUID lewat kontrak kanonis yang hanya menerima lowercase. BIGINT FK memakai signed agar sama dengan PK Case/Matrix. Nilai keluar sebagai string desimal dan tidak melewati `number`. `DATETIME(3)` menyimpan UTC yang dikonversi secara eksplisit dari ISO runner, dengan `completed_at = NULL` jika summary absen. Drizzle memakai `bigint` mode `bigint`, `datetime` mode `string`, dan `customType` untuk tipe kolom dengan collation eksplisit atau `MEDIUMBLOB`. FK Case dan Matrix berdiri sendiri. Saat append dan readback, verifikasi Matrix berasal dari Case yang sama serta hash keduanya cocok. [Collation TiDB](https://docs.pingcap.com/tidbcloud/character-set-and-collation/) · [Tipe string/biner](https://docs.pingcap.com/tidbcloud/data-type-string/) · [Foreign key](https://docs.pingcap.com/tidbcloud/foreign-key/)
+
+Dataset memakai ordinal `0..n−1` sesuai urutan `plan.datasets`. Chunk memakai `0..chunk_count−1` sesuai offset byte. Ukuran artefak `1..12.582.912` byte dan `chunk_count = ceil(artifact_byte_count / 131.072)` dengan maksimum 96. Chunk nonakhir tepat 131.072 byte. Chunk terakhir memuat sisa `1..131.072` byte. Hash, panjang total, ordinal dan hex divalidasi tanpa menyortir atau memperbaiki baris dari driver. Codec menyalin slice byte sebelum menyimpan dan tidak mendecode UTF-8 di batas chunk. Importer tetap menentukan validitas UTF-8, BOM, dan tail. Payload menyimpan byte asli, termasuk LF/CRLF, whitespace, dan tail sah. Record detail, provenance, plan, metadata mesin, dan outcome berasal dari byte itu. [Codec offline](../src/application/optimization/formal-artifact-storage.ts)
+
+Histori memakai proyeksi header kecil dengan keyset `id DESC` dan `LIMIT 25`. Detail mencari satu execution key, membaca dataset terbatas, lalu membaca chunk dengan `ORDER BY chunk_ordinal` dan keyset. Baca empat chunk per halaman serta satu baris sentinel tambahan pada halaman terakhir untuk mendeteksi kelebihan. Batasi `OCTET_LENGTH(payload)` di proyeksi SQL sebelum `CAST(HEX(payload) AS CHAR)` agar baris rusak tidak memperbesar hasil transfer. Proyeksikan ordinal dan counter SQL sebagai `CHAR`, lalu validasi desimal kanonis dan batasnya sebelum konversi. Detail memeriksa byte, digest, jumlah record/tail, status, ringkasan, dan referensi sebelum membangun read model. Skema ini menyimpan attempt di artefak tanpa materialisasi baris per attempt atau per node.
+
+Publikasikan header, dataset references dan chunk pada satu sesi `REPEATABLE READ`. Validasi ACK insert, lalu readback header, referensi dan digest artefak di sesi yang sama sebelum `COMMIT`. Unique execution key menentukan pemenang impor paralel. Setelah rollback terkonfirmasi untuk konflik insert, gunakan sesi baca independen. Replay byte identik mengembalikan histori yang lolos verifikasi. Digest berbeda untuk eksekusi sama menghasilkan konflik, termasuk saat artefak lengkap menyusul prefix tersimpan. Label batch boleh dipakai ulang dengan `environment_ref` baru. Jika token sesi hilang, ACK tidak valid, atau commit/rollback tidak terkonfirmasi, gunakan readback independen dengan execution key, metadata dan digest sebelum mengembalikan hasil tersimpan. Readback kosong mempertahankan status ambigu. ACK kosong dengan token saja juga memerlukan konfirmasi readback. Larang append ulang secara otomatis. [Bukti driver dan estimasi transaksi](07_TIDB_GUIDE.md#11-formal-experiment-storage--phase-6e3a)
+
+Migration additive [`0007_formal_experiment_storage.sql`](../drizzle/0007_formal_experiment_storage.sql) memiliki SHA-256 `7641fe438e409f061743bd31053418340506b742bdf5d53ce3f439737b587318`. Drizzle menghasilkan tiga `CREATE TABLE`, empat FK `RESTRICT` dan dua indeks child terpisah. Snapshot `0007` melanjutkan `0006` dan journal menambah entry `idx=7` pada timestamp `1795932102794`. SQL serta snapshot `0000`–`0006` identik dengan baseline.
+
+`list` mengembalikan hingga 25 proyeksi header dalam urutan ID menurun dengan evidence `preliminary`. Detail dan recovery menyusun ulang byte, memvalidasi artefak dan menghitung ulang proyeksi sebelum mengembalikan detail tersimpan. Pada impor baru service memeriksa snapshot lengkap dan rute berarah. Verifikasi penyimpanan kemudian mengikat byte, metadata, kepemilikan Matrix dan hash ke snapshot itu. Verifikasi ini tidak mengukur ulang timing atau membuktikan bahwa solver benar-benar dijalankan pada mesin yang dilaporkan. Save History, histori web tersimpan, dan upload tetap menunggu acceptance serta persetujuan terpisah. [Kontrak import dan batas preview](15_RESEARCH_BENCHMARK_PROTOCOL.md#impor-eksperimen-formal-phase-6e2)

@@ -1,6 +1,10 @@
 # 18 — ROADMAP & BACKLOG
 
-**Current status — 2026-11-08:** Gate 1 CLOSED dan Gate 2 OPEN. Phase 1A–1C dan Map Phase 2A sudah di `testing`. Bukti yang diterima mencakup Quality Gate baseline UAT, migrasi Development/Testing `0002`, live integration Order CRUD, dan UAT owner untuk alur inti Order dan Map. Browser/security QA masih PARTIAL. [Bukti UAT Testing](14_TESTING_QA.md#22-uat-testing-phase-1c-dan-2a-2026-11-08)
+**Status aktif — 2026-12-13.** MVP Testing mencakup alur admin dari pengelolaan data, Scenario Freeze, dan matriks jalan beku hingga Run Optimization, visualisasi hasil, dan analisis eksperimen. Phase 6F.1–6F.3 diterima sesuai cakupan masing-masing. Analisis Results lokal dan UAT Testing telah selesai melalui [PR #95](https://github.com/ArdhanKurniawan/courier-route-planner/pull/95). Evaluasi akademik utama telah dijalankan offline dan bukti tetap `preliminary`. Artefak utama disimpan privat di luar basis data. Umpan balik dosen masih tertunda. [Bukti Results dan penerimaan Phase 6G](14_TESTING_QA.md#42-uat-results-dan-penerimaan-phase-6g)
+
+**Keputusan historis — 2026-11-28.** Phase 4 selesai di Testing melalui [PR #74](https://github.com/ArdhanKurniawan/courier-route-planner/pull/74). Keputusan saat itu menetapkan Hybrid NN + 2-Opt untuk MVP dan mengarsipkan ACO sebagai Future Development. [Issue #75](https://github.com/ArdhanKurniawan/courier-route-planner/issues/75)
+
+**Historical status — 2026-11-08:** Gate 1 CLOSED dan Gate 2 OPEN. Phase 1A–1C dan Map Phase 2A sudah di `testing`. Bukti yang diterima mencakup Quality Gate baseline UAT, migrasi Development/Testing `0002`, live integration Order CRUD, dan UAT owner untuk alur inti Order dan Map. Browser/security QA masih PARTIAL. [Bukti UAT Testing](14_TESTING_QA.md#22-uat-testing-phase-1c-dan-2a-2026-11-08)
 
 Perbaikan verifikasi hostname TLS pada runner migrasi Production sudah masuk ke `testing` pada `1f6cf43`. Migrasi `0001` dan `0002` belum dieksekusi di Production. Preflight dan persetujuan terpisah masih diperlukan. [PR #39](https://github.com/ArdhanKurniawan/courier-route-planner/pull/39)
 
@@ -80,12 +84,12 @@ Auth/Depot Phase 1A (#30), Scenario Phase 1B (#31), dan Order Phase 1C (#33–#3
 - validation;
 - basic tests.
 
-Follow-up setelah release ke `main` dan sebelum Phase 2B: arahkan admin dengan sesi aktif dari `/login` ke home (`/`). Owner mengamati bahwa form login masih dapat tampil pada sesi aktif.
+Admin dengan sesi valid yang membuka `/login` diarahkan ke Dashboard. [Issue #69](https://github.com/ArdhanKurniawan/courier-route-planner/issues/69) mencatat aksi Keluar yang sebelumnya hanya tersedia di halaman Depot. Kandidat finalisasi MVP memindahkannya ke header admin untuk diuji pada Phase 6G.
 
 ## Phase 2 — Map & dataset
 
 - **Phase 2A Map — implemented di Testing** (#36–#37). Leaflet menampilkan marker Depot dan Order menurut Scenario. Aksi Edit membuka CRUD existing, dan reload Map membaca koordinat terbaru. Owner memverifikasi alur inti dengan satu Order sintetis. [Bukti UAT Testing](14_TESTING_QA.md#22-uat-testing-phase-1c-dan-2a-2026-11-08)
-- **Phase 2B Dummy Generator — pending.** Prioritasnya generator random deterministik dari seed dan QA dataset Scenario. Pola clustered, circular, dan directional bersifat opsional.
+- **Phase 2B Dummy Generator — Live Acceptance lulus di Testing.** Generator random deterministik, Preview, Save & Regenerate, Orders, dan Map sudah tersedia. Migrasi `0003_dummy_order_operations`, proteksi Order manual, verifikasi ledger, dan cleanup fixture lulus. Fault injection `COMMIT_UNKNOWN` belum diuji live. Promosi Production masih menunggu persetujuan terpisah. Pola clustered, circular, dan directional bersifat opsional. [Bukti Live Acceptance](14_TESTING_QA.md#23-live-acceptance-phase-2b-di-testing-2026-11-15)
 
 ## Phase 3 — Benchmark Input Foundation
 
@@ -95,11 +99,14 @@ Follow-up setelah release ke `main` dan sebelum Phase 2B: arahkan admin dengan s
 - road routability validation;
 - OSRM Table adapter / DistanceProvider infrastructure sesuai [docs/34](34_OSRM_DISTANCE_CONTRACT.md);
 - directed/asymmetric road-network matrix, meter, stable node order;
-- no null/unreachable pair, ACO common eligibility;
+- tolak null/unreachable dan catat zero off-diagonal sesuai kontrak matriks;
 - matrix hash + immutable distance_matrices storage/freeze;
 - validation and freeze/replay tests.
+- Phase 3A Scenario Freeze selesai dan migrasi `0005` Phase 3B terverifikasi di Testing. Adapter Multi-Provider OSRM tersedia dengan guard environment dan provider. Research Mode memakai satu provider yang dipilih. Bukti matriks jalan beku tersedia di Testing. Kemampuan membuat matriks baru bergantung pada konfigurasi yang efektif dan keterjangkauan provider. [Kontrak OSRM](34_OSRM_DISTANCE_CONTRACT.md)
 
-## Phase 4 — Algorithm A
+## Phase 4 — Hybrid NN + 2-Opt
+
+**DONE di Testing** melalui [PR #74](https://github.com/ArdhanKurniawan/courier-route-planner/pull/74) dengan post-merge Quality Gate lulus.
 
 - deterministic Nearest Neighbor (depot=0, lowest-index tie);
 - route validator;
@@ -107,31 +114,30 @@ Follow-up setelah release ke `main` dan sebelum Phase 2B: arahkan admin dengan s
 - distance recomputation;
 - tests.
 
-## Phase 5 — Algorithm B
+## Phase 5 — ACO (deferred)
 
-- seeded RNG;
-- Classical Ant System explicit parameters (numerical final values tetap OPEN);
-- directed pheromone evaporation/deposit semua valid ants;
-- fixed iterations, tanpa post-ACO 2-Opt;
-- route validation;
-- reproducibility tests.
+Classical Ant System tersedia di [commit arsip](https://github.com/ArdhanKurniawan/courier-route-planner/commit/259533e20e926ddc65188c1bd71ae920652d2f55) sebagai Future Development. MVP dan fase berikutnya dapat berjalan tanpa integrasi ACO. [Issue #75](https://github.com/ArdhanKurniawan/courier-route-planner/issues/75)
 
 ## Phase 6 — Experiment engine
 
-- benchmark runner;
-- experiment runs;
-- summary stats;
-- result comparison UI;
-- route visualization;
-- CSV export.
+- Run Optimization membandingkan NN deterministik dan Hybrid NN + best-improvement 2-Opt pada matriks jalan berarah yang sama. Masalah mencakup satu Depot, satu kendaraan, dan tur tertutup. Hasil heuristik tidak memiliki jaminan optimum global.
+- Hasil operasional tersimpan memuat urutan kunjungan dan visualisasi titik beku. Geometri rute live untuk hasil formal tetap nonaktif.
+- Eksperimen formal dijalankan offline. Experiments memberi preview JSONL dan jalur baca Riwayat Formal dengan batas akses di Testing. Detail batch tersimpan menyediakan ekspor CSV attempt 28 kolom.
+- Results menganalisis JSONL per dataset dan ukuran Order di browser. Bukti tetap `preliminary`. Results lintas dataset dari basis data dan impor formal operator ditunda. Save History dan CLI publik `import`/`readback` tetap nonaktif.
+- Kandidat finalisasi MVP mengonsolidasikan menu Benchmark Batches dan Export Results di Riwayat Formal. URL lama menuju `/experiments#riwayat-formal`. Alur CSV tetap berada di detail batch. Halaman standalone ditunda karena alur yang didukung sudah tersedia di Experiments.
+
+## Phase 6G — Penerimaan MVP dan rilis
+
+- Setelah Quality Gate dan deploy Testing untuk kandidat finalisasi, uji perubahan navigasi, keterangan kemampuan, dan Logout lintas halaman. Gunakan bukti UAT yang sudah diterima untuk alur inti dan Results. [Cakupan minimum](14_TESTING_QA.md#42-uat-results-dan-penerimaan-phase-6g)
+- Owner memilih Production akademik admin-only dengan satu key JustRouting Free bersama Testing. Koreksi grant MIGRATOR diterima. Implementasi kandidat tetap offline dengan Production default tertutup. Rilis masih membutuhkan review publikasi, regresi Testing, containment, konfigurasi, snapshot pemulihan, persetujuan migration `0003`–`0007`, release PR, dan satu UAT akademik Production. Data riset Testing tetap di Testing. [Kontrak dan cutover](34_OSRM_DISTANCE_CONTRACT.md#23-production-akademik-dengan-satu-key-justrouting)
 
 ## Phase 7 — Research runner
 
-- CLI benchmark;
+- CLI benchmark offline tersedia dan sudah dipakai untuk evaluasi utama;
 - hardware/environment metadata;
-- Phase A verification → B separate calibration + global config freeze → C pilot → D main sesuai [protocol v1](15_RESEARCH_BENCHMARK_PROTOCOL.md);
-- main 10/25/50 customer × 10 independent random datasets = 30 datasets;
-- 5 warm-ups, 30 independent seeded ACO runs, satu NN quality + 30 timing repetitions;
+- verification → pilot → evaluasi sesuai [protokol revisi](15_RESEARCH_BENCHMARK_PROTOCOL.md);
+- ukuran awal 10, 25, dan 50 customer;
+- RQ, research gap, jumlah dataset, warm-up, repetisi, dan metode statistik menunggu validasi akademik;
 - output dataset;
 - verification script.
 
@@ -145,15 +151,11 @@ Follow-up setelah release ke `main` dan sebelum Phase 2B: arahkan admin dengan s
 
 ## Phase 9 — QA & release
 
-- E2E;
-- UAT;
-- regression fixes;
-- docs;
-- final release;
-- demo script.
+Rencana historis meliputi E2E, UAT, regression fixes, dokumen, rilis, dan demo. Lingkup penerimaan MVP aktif mengikuti [Phase 6G](#phase-6g--penerimaan-mvp-dan-rilis).
 
 ## P2 / Future
 
+- Rekonsiliasi atau penghentian Development tetap ditunda. [Issue #68](https://github.com/ArdhanKurniawan/courier-route-planner/issues/68)
 - OSRM road geometry;
 - N=100 conditional setelah pilot, serta clustered/circular/directional additional experiments bila dipilih;
 - courier-facing app;

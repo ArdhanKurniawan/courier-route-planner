@@ -170,9 +170,8 @@ describe("Depot admin UI", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("koordinat");
     expect(network).toHaveBeenCalledTimes(1);
   });
-  it("creates a Depot then refreshes the list and supports logout", async () => {
+  it("creates a Depot and refreshes the list without a page-local logout action", async () => {
     const network = vi.fn(async (url: string, init?: RequestInit) => {
-      if (url === "/api/auth/logout") return Response.json({ ok: true });
       if (init?.method === "POST")
         return Response.json({ data: row }, { status: 201 });
       return Response.json({ data: [], nextCursor: null });
@@ -201,8 +200,7 @@ describe("Depot admin UI", () => {
           .body as string,
       ),
     ).toMatchObject({ latitude: 0, longitude: 0, isActive: true });
-    fireEvent.click(screen.getByRole("button", { name: "Keluar" }));
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login"));
+    expect(screen.queryByRole("button", { name: "Keluar" })).not.toBeInTheDocument();
   });
   it("shows read failures and redirects expired sessions without retrying writes", async () => {
     vi.stubGlobal(

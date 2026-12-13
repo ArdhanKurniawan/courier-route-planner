@@ -171,27 +171,6 @@ export default function DepotManager({ initial }: { initial?: DepotDTO } = {}) {
       setPending(false);
     }
   }
-  async function logout() {
-    if (lock.current) return;
-    lock.current = true;
-    setPending(true);
-    try {
-      const response = await fetch("/api/auth/logout", {
-        method: "POST",
-        credentials: "same-origin",
-        cache: "no-store",
-        headers: { "Content-Type": "application/json" },
-        body: "{}",
-      });
-      if (!response.ok) throw new Error("Logout unavailable.");
-      router.replace("/login");
-    } catch {
-      setError("Belum dapat keluar. Silakan coba lagi.");
-    } finally {
-      lock.current = false;
-      setPending(false);
-    }
-  }
   const action =
     "rounded-lg border border-gray-300 px-3 py-2 text-sm disabled:opacity-50 dark:border-gray-700";
   const form = (
@@ -206,24 +185,14 @@ export default function DepotManager({ initial }: { initial?: DepotDTO } = {}) {
   );
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap gap-3">
-        <button
-          type="button"
-          disabled={pending}
-          onClick={() => refresh(after)}
-          className={action}
-        >
-          Muat ulang daftar
-        </button>
-        <button
-          type="button"
-          disabled={pending}
-          onClick={logout}
-          className={action}
-        >
-          Keluar
-        </button>
-      </div>
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => refresh(after)}
+        className={action}
+      >
+        Muat ulang daftar
+      </button>
       {error && (
         <p role="alert" className="text-sm text-error-600 dark:text-error-400">
           {error}

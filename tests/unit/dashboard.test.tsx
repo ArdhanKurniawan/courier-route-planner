@@ -1,6 +1,7 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import Dashboard from "@/app/(admin)/page";
+import About from "@/app/(admin)/about/page";
 
 describe("route planner dashboard", () => {
   it("shows the application identity", () => {
@@ -12,41 +13,24 @@ describe("route planner dashboard", () => {
     expect(screen.getByText("Web Admin Route Optimization")).toBeVisible();
   });
 
-  it("explains Depot access and the remaining research feature scope", () => {
+  it("links the practical admin workflow and distinguishes stored and local results", () => {
     render(<Dashboard />);
 
-    expect(
-      screen.getByText(/Pengelolaan Depot memerlukan login admin/),
-    ).toBeVisible();
-    expect(
-      screen.getByText(
-        /Scenario, Order, peta, optimasi rute, dan eksperimen penelitian belum diimplementasikan\./,
-      ),
-    ).toBeVisible();
+    expect(screen.getByRole("link", { name: "Benchmark Cases" })).toHaveAttribute("href", "/benchmark-cases");
+    expect(screen.getByRole("link", { name: "Run Optimization" })).toHaveAttribute("href", "/optimization");
+    expect(screen.getByRole("link", { name: "Results" })).toHaveAttribute("href", "/results");
+    expect(screen.getByRole("link", { name: "Riwayat formal" })).toHaveAttribute("href", "/experiments#riwayat-formal");
+    expect(screen.getByText(/JSONL lokal/)).toBeVisible();
+    expect(screen.getByText(/CSV.*Testing/)).toBeVisible();
+    expect(screen.queryByText(/Gate 2|Belum diimplementasikan/)).not.toBeInTheDocument();
   });
 
-  it("associates Depot with its admin access requirement", () => {
-    render(<Dashboard />);
-
-    const status = screen.getByText("Depot", { selector: "dt" }).parentElement;
-    expect(status).not.toBeNull();
-    expect(
-      within(status!).getByText("Akses melalui login admin", {
-        selector: "dd",
-      }),
-    ).toBeVisible();
-  });
-
-  it("associates Route Optimization with its not-run status", () => {
-    render(<Dashboard />);
-
-    const status = screen.getByText("Route Optimization", {
-      selector: "dt",
-    }).parentElement;
-    expect(status).not.toBeNull();
-    expect(
-      within(status!).getByText("Belum dijalankan", { selector: "dd" }),
-    ).toBeVisible();
+  it("reports actual MVP scope and environment-gated capabilities in About", () => {
+    render(<About />);
+    expect(screen.getByText(/Hybrid Nearest Neighbor \+ 2-Opt/)).toBeVisible();
+    expect(screen.getByText(/Riwayat formal.*Testing/)).toBeVisible();
+    expect(screen.getByText(/penyimpanan riwayat dari browser dinonaktifkan/i)).toBeVisible();
+    expect(screen.queryByText(/Gate 2|belum diimplementasikan/)).not.toBeInTheDocument();
   });
 
   it("links application information to /about", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { navigationGroups, plannedModules } from "@/config/navigation";
+import { navigationGroups } from "@/config/navigation";
 
 const domainRoutes = [
   "/depots",
@@ -10,12 +10,11 @@ const domainRoutes = [
   "/optimization",
   "/experiments",
   "/results",
-  "/benchmark-batches",
-  "/export-results",
+  "/benchmark-cases",
 ];
 
 describe("route planner navigation", () => {
-  it("exposes the dashboard, system info, and every domain route", () => {
+  it("exposes the dashboard, system info, and implemented MVP routes", () => {
     const hrefs = navigationGroups.flatMap((group) =>
       group.items.map((item) => item.href),
     );
@@ -33,21 +32,5 @@ describe("route planner navigation", () => {
       expect(href).toMatch(/^\//);
     }
     expect(new Set(hrefs).size).toBe(hrefs.length);
-  });
-
-  it("lists only domain placeholders in plannedModules", () => {
-    const hrefs = plannedModules.map((item) => item.href);
-
-    expect(hrefs).not.toContain("/");
-    expect(hrefs).not.toContain("/about");
-    expect(hrefs).not.toContain("/depots");
-    expect(hrefs).not.toContain("/scenarios");
-    expect(hrefs).not.toContain("/orders");
-    expect(hrefs).not.toContain("/map");
-    expect([...hrefs].sort()).toEqual(
-      domainRoutes
-        .filter((href) => !["/depots", "/scenarios", "/orders", "/map"].includes(href))
-        .sort(),
-    );
   });
 });

@@ -42,12 +42,15 @@ export class DatabaseTransportError extends Error {
 export function createDatabase(
   rawUrl: unknown,
   transport: DatabaseFetch = fetch,
+  operationSignal?: AbortSignal,
 ) {
   const config = parseDatabaseConfig(rawUrl);
   const boundedFetch: DatabaseFetch = async (input, init) => {
     // The same fresh signal remains attached while the driver reads the body.
-    const signal = AbortSignal.timeout(5000);
+    const timeout = AbortSignal.timeout(5000);
+    const signal = operationSignal ? AbortSignal.any([operationSignal, timeout]) : timeout;
     try {
+      operationSignal?.throwIfAborted();
       // The installed driver sends a JSON query and defaults missing SELECT
       // metadata to empty arrays before Drizzle can validate the result.
       const { query } = JSON.parse(init?.body ?? "{}");
@@ -58,7 +61,9 @@ export function createDatabase(
       } as RequestInit & NonNullable<Parameters<DatabaseFetch>[1]>);
       const read = async <T>(operation: () => Promise<T>) => {
         try {
-          return await operation();
+          const result = await operation();
+          operationSignal?.throwIfAborted();
+          return result;
         } catch {
           throw new DatabaseTransportError();
         }
@@ -97,6 +102,6 @@ export function createDatabase(
   return drizzle(connection, { schema, logger: false });
 }
 
-export function getDatabase() {
-  return createDatabase(process.env.DATABASE_URL);
+export function getDatabase(operationSignal?: AbortSignal) {
+  return createDatabase(process.env.DATABASE_URL, fetch, operationSignal);
 }

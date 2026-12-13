@@ -1,12 +1,17 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AdminLoginForm from "@/components/auth/admin-login-form";
-const router = vi.hoisted(() => ({ replace: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
-beforeEach(() => router.replace.mockClear());
+const routerReplace = vi.hoisted(() => vi.fn());
+const replaceDocument = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: routerReplace }) }));
+beforeEach(() => {
+  routerReplace.mockClear();
+  replaceDocument.mockClear();
+  vi.stubGlobal("location", { replace: replaceDocument });
+});
 afterEach(() => vi.unstubAllGlobals());
 describe("single-admin login form", () => {
-  it("submits credentials once, clears password and uses a fixed destination", async () => {
+  it("submits credentials once, clears password and loads a new document for the admin session", async () => {
     let finish!: (r: Response) => void;
     const network = vi.fn<typeof fetch>(
       () =>
@@ -29,7 +34,8 @@ describe("single-admin login form", () => {
     expect(screen.getByLabelText("Password")).toHaveValue("");
     expect(screen.getByRole("button", { name: "Masuk" })).toBeDisabled();
     finish(Response.json({ ok: true }));
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/depots"));
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/depots"));
+    expect(routerReplace).not.toHaveBeenCalled();
     expect(JSON.parse(network.mock.calls[0][1]!.body as string)).toEqual({
       username: "fixture_admin",
       password: "Synthetic-only-password-2026!",
@@ -59,6 +65,6 @@ describe("single-admin login form", () => {
     expect(
       screen.queryByText(/synthetic private provider trace/),
     ).not.toBeInTheDocument();
-    expect(router.replace).not.toHaveBeenCalled();
+    expect(replaceDocument).not.toHaveBeenCalled();
   });
 });

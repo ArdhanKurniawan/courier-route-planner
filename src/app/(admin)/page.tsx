@@ -4,12 +4,7 @@ import ComponentCard from "@/components/common/ComponentCard";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
-const projectStatus = [
-  { title: "Depot", status: "Akses melalui login admin" },
-  { title: "Active Scenario", status: "Belum tersedia" },
-  { title: "Route Optimization", status: "Belum dijalankan" },
-  { title: "Benchmark", status: "Belum tersedia" },
-];
+const shortcut = "rounded-sm font-medium text-brand-600 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:text-brand-400";
 
 export default function Dashboard() {
   return (
@@ -23,36 +18,28 @@ export default function Dashboard() {
         </p>
       </div>
       <ComponentCard
-        title="Project Status"
-        desc="Status kesiapan fitur. Pengelolaan Depot memerlukan login admin; data operasional tidak ditampilkan di Dashboard."
+        title="Alur kerja"
+        desc="Pengelolaan data dan eksperimen memerlukan sesi admin."
       >
-        <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {projectStatus.map(({ title, status }) => (
-            <div
-              key={title}
-              className="rounded-xl border border-gray-200 p-4 dark:border-gray-800"
-            >
-              <dt className="text-sm font-medium text-gray-800 dark:text-white/90">
-                {title}
-              </dt>
-              <dd className="mt-3 text-sm text-gray-500 dark:text-gray-400">
-                {status}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </ComponentCard>
-      <ComponentCard title="Tahap Pengembangan" desc="Gate 2 — Depot CRUD">
-        <p className="text-sm leading-6 text-gray-600 dark:text-gray-400">
-          Depot dikelola melalui halaman admin. Scenario, Order, peta, optimasi
-          rute, dan eksperimen penelitian belum diimplementasikan.
-        </p>
-        <Link
-          href="/about"
-          className="mt-4 inline-flex rounded-lg text-sm font-medium text-brand-500 hover:underline dark:text-brand-400"
-        >
-          Lihat informasi aplikasi
-        </Link>
+        <ol className="list-decimal space-y-3 pl-5 text-sm leading-6 text-gray-700 dark:text-gray-300">
+          <li>
+            Siapkan Depot dan Order untuk suatu <Link href="/scenarios" className={shortcut}>Scenario</Link>.
+            Periksa posisi titik di <Link href="/map" className={shortcut}>Map</Link>.
+          </li>
+          <li>
+            Freeze Scenario, lalu buka <Link href="/benchmark-cases" className={shortcut}>Benchmark Cases</Link> untuk
+            memeriksa snapshot dan matriks. Pembuatan matriks mengikuti konfigurasi environment.
+          </li>
+          <li>
+            Buka <Link href="/optimization" className={shortcut}>Run Optimization</Link> untuk memakai matriks beku
+            tersimpan dan membandingkan jarak NN awal dengan Hybrid NN + 2-Opt.
+          </li>
+          <li>
+            Analisis JSONL lokal di <Link href="/results" className={shortcut}>Results</Link>.
+            CSV batch tersimpan tersedia dari detail <Link href="/experiments#riwayat-formal" className={shortcut}>Riwayat formal</Link> di Testing.
+          </li>
+        </ol>
+        <Link href="/about" className={shortcut}>Lihat informasi aplikasi</Link>
       </ComponentCard>
     </div>
   );

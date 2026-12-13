@@ -7,6 +7,7 @@ import {
 } from "../fixtures/order";
 import { createOrderService } from "@/application/orders/order-service";
 import type { OrderRepository } from "@/db/repositories/order-repository";
+import { OrderError } from "@/lib/validation/order";
 const sid = row.scenarioId,
   id = row.id;
 function fixture() {
@@ -22,6 +23,28 @@ function fixture() {
   return { repo, service: createOrderService(repo, () => orderDate) };
 }
 describe("Order application behavior", () => {
+  it("routes only dummy edit and delete through the Scenario operation guard", async () => {
+    const { repo } = fixture();
+    const pending = new OrderError("DUMMY_OPERATION_PENDING");
+    const guarded = {
+      update: vi.fn<OrderRepository["update"]>().mockRejectedValue(pending),
+      remove: vi.fn<OrderRepository["remove"]>().mockRejectedValue(pending),
+    };
+    const service = createOrderService(repo, () => orderDate, guarded);
+    await expect(service.updateOrder(sid, id, orderInput)).resolves.toEqual(
+      dto,
+    );
+    await expect(service.deleteOrder(sid, id)).resolves.toBeUndefined();
+    expect(guarded.update).not.toHaveBeenCalled();
+    expect(guarded.remove).not.toHaveBeenCalled();
+    repo.findById.mockResolvedValue({ ...row, source: "dummy" });
+    await expect(service.updateOrder(sid, id, orderInput)).rejects.toBe(
+      pending,
+    );
+    await expect(service.deleteOrder(sid, id)).rejects.toBe(pending);
+    expect(repo.update).toHaveBeenCalledOnce();
+    expect(repo.remove).toHaveBeenCalledOnce();
+  });
   it("lists an actual count separately from the configured Scenario count", async () => {
     const f = fixture();
     f.repo.count.mockResolvedValue(BigInt("77"));
@@ -57,19 +80,35 @@ describe("Order application behavior", () => {
     },
   );
   it("preserves a dummy source and succeeds for an unchanged update", async () => {
-    const f = fixture();
-    f.repo.findById.mockResolvedValue({
+    const { repo } = fixture();
+    const guarded = { update: vi.fn(async () => 0), remove: vi.fn() };
+    const service = createOrderService(repo, () => orderDate, guarded);
+    repo.findById.mockResolvedValue({
       ...row,
       source: "dummy",
     });
-    expect(await f.service.updateOrder(sid, id, orderInput)).toMatchObject({
+    expect(await service.updateOrder(sid, id, orderInput)).toMatchObject({
       source: "dummy",
     });
-    expect(f.repo.update).toHaveBeenCalledWith(
+    expect(guarded.update).toHaveBeenCalledWith(
       sid,
       id,
       expect.not.objectContaining({ source: expect.anything() }),
     );
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+  it("fails closed when a dummy mutation is requested without a guarded writer", async () => {
+    const { repo, service } = fixture();
+    repo.findById.mockResolvedValue({ ...row, source: "dummy" });
+
+    await expect(service.updateOrder(sid, id, orderInput)).rejects.toMatchObject({
+      code: "UNAVAILABLE",
+    });
+    await expect(service.deleteOrder(sid, id)).rejects.toMatchObject({
+      code: "UNAVAILABLE",
+    });
+    expect(repo.update).not.toHaveBeenCalled();
+    expect(repo.remove).not.toHaveBeenCalled();
   });
   it("returns not found before mutation for cross-Scenario/missing Order", async () => {
     const f = fixture();
@@ -89,7 +128,10 @@ describe("Order application behavior", () => {
   });
   it("does not leak malformed or foreign repository rows", async () => {
     const f = fixture();
-    f.repo.findById.mockResolvedValue({ ...row, scenarioId: sid + BigInt("1") });
+    f.repo.findById.mockResolvedValue({
+      ...row,
+      scenarioId: sid + BigInt("1"),
+    });
     await expect(f.service.getOrder(sid, id)).rejects.toMatchObject({
       code: "UNAVAILABLE",
     });
@@ -109,6 +151,6 @@ describe("Order application behavior", () => {
       code: "MUTATION_OUTCOME_UNKNOWN",
     });
     expect(f.repo.remove).toHaveBeenCalledTimes(1);
-    expect(f.repo.findById).not.toHaveBeenCalled();
+    expect(f.repo.findById).toHaveBeenCalledExactlyOnceWith(sid, id);
   });
 });

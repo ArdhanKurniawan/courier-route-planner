@@ -43,6 +43,143 @@ const testingLedger = () => {
   return rows;
 };
 
+// Pin the SQL hashes and journal timestamps independently of Drizzle.
+const ordersEntry: LedgerRow = {
+  id: 3,
+  hash: "78ca3ee6092934f6d6d1583f76fff71fb0a546dc1921c99c87df40d0f7a349a2",
+  created_at: 1793514725884,
+};
+const dummyOperationsEntry: LedgerRow = {
+  id: 4,
+  hash: "37bf2a6115126b82fba46214711f16b75814b752a22a5cea3535fd5e62ebb4ab",
+  created_at: 1794716866549,
+};
+const benchmarkCasesEntry: LedgerRow = {
+  id: 5,
+  hash: "eeae3260e989dd0f5ac70b6ef5a2fac2257191b30cf557f08e368a0a92fced54",
+  created_at: 1795345815271,
+};
+const distanceMatricesEntry: LedgerRow = {
+  id: 6,
+  hash: "31acbdb470fc6bc6d6ff92c61427934933f86ce5f0193d1ad7bdc973d694d5ad",
+  created_at: 1795617618473,
+};
+const optimizationResultsEntry: LedgerRow = {
+  id: 7,
+  hash: "342832893427f3c857997f17acf9110adff25ff3707f935a25bcb391dc5aec74",
+  created_at: 1795907735482,
+};
+const formalStorageEntry: LedgerRow = {
+  id: 8,
+  hash: "7641fe438e409f061743bd31053418340506b742bdf5d53ce3f439737b587318",
+  created_at: 1795932102794,
+};
+const asRecorded = (row: LedgerRow): LedgerRow => ({
+  ...row,
+  created_at: String(row.created_at),
+});
+const ledgerInsert = expect.stringMatching(
+  /^insert into `__drizzle_migrations`/i,
+);
+const scenariosWrites = [
+  expect.stringMatching(/^CREATE TABLE `scenarios`/),
+  expect.stringMatching(
+    /^ALTER TABLE `scenarios` .*FOREIGN KEY \(`depot_id`\)/,
+  ),
+  expect.stringMatching(/^CREATE INDEX `scenarios_depot_id_idx`/),
+  ledgerInsert,
+];
+const ordersWrites = [
+  expect.stringMatching(/^CREATE TABLE `orders`/),
+  expect.stringMatching(
+    /^ALTER TABLE `orders` .*FOREIGN KEY \(`scenario_id`\)/,
+  ),
+  expect.stringMatching(/^CREATE INDEX `orders_scenario_id_id_idx`/),
+  ledgerInsert,
+];
+const dummyOperationsWrites = [
+  expect.stringMatching(
+    /^CREATE TABLE `dummy_order_operations`[\s\S]*UNIQUE\(`active_scenario_id`\)[\s\S]*UNIQUE\(`scenario_id`,`operation_version`\)/,
+  ),
+  expect.stringMatching(
+    /^ALTER TABLE `dummy_order_operations` .*FOREIGN KEY \(`active_scenario_id`\) REFERENCES `scenarios`\(`id`\)/,
+  ),
+  ledgerInsert,
+];
+const benchmarkCasesWrites = [
+  expect.stringMatching(
+    /^CREATE TABLE `benchmark_case_points`[\s\S]*UNIQUE\(`case_id`,`node_index`\)[\s\S]*UNIQUE\(`case_id`,`kind`,`source_id`\)/,
+  ),
+  expect.stringMatching(
+    /^CREATE TABLE `benchmark_cases`[\s\S]*UNIQUE\(`request_id`\)/,
+  ),
+  expect.stringMatching(
+    /^ALTER TABLE `benchmark_case_points` .*FOREIGN KEY \(`case_id`\) REFERENCES `benchmark_cases`\(`id`\) ON DELETE restrict ON UPDATE restrict;/,
+  ),
+  expect.stringMatching(
+    /^ALTER TABLE `benchmark_cases` .*FOREIGN KEY \(`scenario_id`\) REFERENCES `scenarios`\(`id`\) ON DELETE restrict ON UPDATE restrict;/,
+  ),
+  expect.stringMatching(/^CREATE INDEX `benchmark_cases_scenario_id_idx`/),
+  ledgerInsert,
+];
+const distanceMatricesWrites = [
+  expect.stringMatching(
+    /^CREATE TABLE `distance_matrices`[\s\S]*`generated_at` datetime\(3\) NOT NULL[\s\S]*`distance_matrix_json` json NOT NULL[\s\S]*UNIQUE\(`benchmark_case_id`,`request_id`\)/,
+  ),
+  expect.stringMatching(
+    /^ALTER TABLE `distance_matrices` .*FOREIGN KEY \(`benchmark_case_id`\) REFERENCES `benchmark_cases`\(`id`\) ON DELETE restrict ON UPDATE restrict;/,
+  ),
+  expect.stringMatching(
+    /^CREATE INDEX `distance_matrices_case_id_idx` ON `distance_matrices` \(`benchmark_case_id`,`id`\)/,
+  ),
+  ledgerInsert,
+];
+const optimizationResultsWrites = [
+  expect.stringMatching(
+    /^CREATE TABLE `experiment_route_points`[\s\S]*PRIMARY KEY\(`experiment_run_id`,`route_kind`,`sequence_number`\)/,
+  ),
+  expect.stringMatching(
+    /^CREATE TABLE `experiment_runs`[\s\S]*UNIQUE\(`experiment_id`,`request_id`\)[\s\S]*UNIQUE\(`experiment_id`,`run_number`,`attempt_number`\)[\s\S]*UNIQUE\(`id`,`benchmark_case_id`\)/,
+  ),
+  expect.stringMatching(
+    /^CREATE TABLE `experiments`[\s\S]*UNIQUE\(`request_id`\)[\s\S]*UNIQUE\(`id`,`benchmark_case_id`\)/,
+  ),
+  "CREATE INDEX `experiment_route_points_run_case_idx` ON `experiment_route_points` (`experiment_run_id`,`benchmark_case_id`);",
+  "CREATE INDEX `experiment_route_points_case_node_idx` ON `experiment_route_points` (`benchmark_case_id`,`node_index`);",
+  "CREATE INDEX `experiment_runs_experiment_case_idx` ON `experiment_runs` (`experiment_id`,`benchmark_case_id`);",
+  "CREATE INDEX `experiments_benchmark_case_id_idx` ON `experiments` (`benchmark_case_id`);",
+  "CREATE INDEX `experiments_distance_matrix_id_idx` ON `experiments` (`distance_matrix_id`);",
+  expect.stringMatching(
+    /^ALTER TABLE `experiments` .*FOREIGN KEY \(`benchmark_case_id`\) REFERENCES `benchmark_cases`\(`id`\) ON DELETE restrict ON UPDATE restrict;$/,
+  ),
+  expect.stringMatching(
+    /^ALTER TABLE `experiments` .*FOREIGN KEY \(`distance_matrix_id`\) REFERENCES `distance_matrices`\(`id`\) ON DELETE restrict ON UPDATE restrict;$/,
+  ),
+  expect.stringMatching(
+    /^ALTER TABLE `experiment_runs` .*FOREIGN KEY \(`experiment_id`,`benchmark_case_id`\) REFERENCES `experiments`\(`id`,`benchmark_case_id`\) ON DELETE restrict ON UPDATE restrict;$/,
+  ),
+  expect.stringMatching(
+    /^ALTER TABLE `experiment_route_points` .*FOREIGN KEY \(`experiment_run_id`,`benchmark_case_id`\) REFERENCES `experiment_runs`\(`id`,`benchmark_case_id`\) ON DELETE restrict ON UPDATE restrict;$/,
+  ),
+  expect.stringMatching(
+    /^ALTER TABLE `experiment_route_points` .*FOREIGN KEY \(`benchmark_case_id`,`node_index`\) REFERENCES `benchmark_case_points`\(`case_id`,`node_index`\) ON DELETE restrict ON UPDATE restrict;$/,
+  ),
+  ledgerInsert,
+];
+const formalStorageWrites = [
+  expect.stringMatching(/^CREATE TABLE `formal_experiment_artifact_chunks`[\s\S]*`payload` mediumblob NOT NULL[\s\S]*PRIMARY KEY\(\x60batch_pk\x60,\x60chunk_ordinal\x60\)/u),
+  expect.stringMatching(/^CREATE TABLE `formal_experiment_batch_datasets`[\s\S]*PRIMARY KEY\(\x60batch_pk\x60,\x60dataset_ordinal\x60\)[\s\S]*UNIQUE\(\x60batch_pk\x60,\x60dataset_id\x60\)/u),
+  expect.stringMatching(/^CREATE TABLE `formal_experiment_batches`[\s\S]*`id` bigint AUTO_INCREMENT NOT NULL[\s\S]*UNIQUE\(\x60batch_id\x60,\x60environment_ref\x60\)/u),
+  "ALTER TABLE `formal_experiment_artifact_chunks` ADD CONSTRAINT `formal_chunks_batch_fk` FOREIGN KEY (`batch_pk`) REFERENCES `formal_experiment_batches`(`id`) ON DELETE restrict ON UPDATE restrict;",
+  "ALTER TABLE `formal_experiment_batch_datasets` ADD CONSTRAINT `formal_datasets_batch_fk` FOREIGN KEY (`batch_pk`) REFERENCES `formal_experiment_batches`(`id`) ON DELETE restrict ON UPDATE restrict;",
+  "ALTER TABLE `formal_experiment_batch_datasets` ADD CONSTRAINT `formal_datasets_case_fk` FOREIGN KEY (`benchmark_case_id`) REFERENCES `benchmark_cases`(`id`) ON DELETE restrict ON UPDATE restrict;",
+  "ALTER TABLE `formal_experiment_batch_datasets` ADD CONSTRAINT `formal_datasets_matrix_fk` FOREIGN KEY (`distance_matrix_id`) REFERENCES `distance_matrices`(`id`) ON DELETE restrict ON UPDATE restrict;",
+  "CREATE INDEX `formal_datasets_case_idx` ON `formal_experiment_batch_datasets` (`benchmark_case_id`);",
+  "CREATE INDEX `formal_datasets_matrix_idx` ON `formal_experiment_batch_datasets` (`distance_matrix_id`);",
+  ledgerInsert,
+];
+
+
 // Only the mysql2 transport is replaced. The installed Drizzle driver, migrator,
 // SQL splitter, hashing, timestamp selection and ledger insert remain real.
 class FakeStream extends EventEmitter {
@@ -122,6 +259,15 @@ class FakeConnection extends EventEmitter {
     // mysql2 end() may resolve before the underlying socket closes.
     setImmediate(() => this.connection.stream.destroy());
   }
+}
+
+function migrationWrites(connection: FakeConnection) {
+  // Drizzle ensures its ledger table exists even when no migration is pending.
+  return connection.queries.filter(
+    (sql) =>
+      /^(?:CREATE|ALTER|DROP|INSERT|UPDATE|DELETE|TRUNCATE)\b/i.test(sql) &&
+      !/^create table if not exists `__drizzle_migrations`/i.test(sql),
+  );
 }
 
 let connection: FakeConnection;
@@ -298,6 +444,9 @@ describe("Testing migration runner", () => {
       expect(connection.queries).toEqual([]);
       expect(stream.closed).toBe(true);
       expect(info).not.toHaveBeenCalled();
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining("phase=tls category=verification-failed"),
+      );
     },
   );
 
@@ -312,24 +461,73 @@ describe("Testing migration runner", () => {
     );
   });
 
-  it("applies only 0002 with the historical CRLF ledger row preserved", async () => {
+  it("reports empty inherited environment values before opening a connection", async () => {
+    expect(await runTestingMigration({ APP_ENV: "", DATABASE_URL: "" })).toBe(1);
+    expect(mysql.createConnection).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining("phase=environment category=invalid-config"),
+    );
+  });
+
+  it.each([
+    ["ETIMEDOUT", "connection", "timeout"],
+    ["ER_ACCESS_DENIED_ERROR", "connection", "authentication"],
+    ["HANDSHAKE_SSL_ERROR", "tls", "verification-failed"],
+  ])(
+    "classifies handshake failure %s without logging the raw error",
+    async (code, phase, category) => {
+      connection.handshakeError = Object.assign(
+        new Error(testingEnvironment.DATABASE_URL),
+        { code, stack: "private stack trace" },
+      );
+      expect(await runTestingMigration(testingEnvironment)).toBe(1);
+      expect(mysql.createConnection).toHaveBeenCalledTimes(1);
+      expect(connection.queries).toEqual([]);
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining(`phase=${phase} category=${category}`),
+      );
+      expect(JSON.stringify(error.mock.calls)).not.toMatch(
+        /fixture_password|private stack trace/,
+      );
+    },
+  );
+
+  it("classifies a direct mysql2 ledger read rejection as SQL", async () => {
+    vi.spyOn(connection, "execute").mockRejectedValueOnce(
+      Object.assign(new Error("private server message"), {
+        code: "ER_TABLEACCESS_DENIED_ERROR",
+        errno: 1142,
+        sqlState: "42000",
+      }),
+    );
+    expect(await runTestingMigration(testingEnvironment)).toBe(1);
+    expect(migrationWrites(connection)).toEqual([]);
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining("phase=sql category=permission-denied"),
+    );
+    expect(JSON.stringify(error.mock.calls)).not.toContain(
+      "private server message",
+    );
+  });
+
+  it("applies pending 0002 through 0007 in order while preserving the historical CRLF ledger row", async () => {
     expect(await runTestingMigration(testingEnvironment)).toBe(0);
-    expect(
-      connection.queries.filter((sql) =>
-        /^(CREATE TABLE|ALTER TABLE|CREATE INDEX) /.test(sql),
-      ),
-    ).toEqual([
-      expect.stringMatching(/^CREATE TABLE `orders`/),
-      expect.stringMatching(/^ALTER TABLE `orders`/),
-      expect.stringMatching(/^CREATE INDEX `orders_scenario_id_id_idx`/),
+    expect(migrationWrites(connection)).toEqual([
+      ...ordersWrites,
+      ...dummyOperationsWrites,
+      ...benchmarkCasesWrites,
+      ...distanceMatricesWrites,
+      ...optimizationResultsWrites,
+      ...formalStorageWrites,
     ]);
     expect(connection.ledger).toEqual([
       ...testingLedger(),
-      {
-        id: 3,
-        hash: "78ca3ee6092934f6d6d1583f76fff71fb0a546dc1921c99c87df40d0f7a349a2",
-        created_at: 1793514725884,
-      },
+      ordersEntry,
+      dummyOperationsEntry,
+      benchmarkCasesEntry,
+      distanceMatricesEntry,
+      optimizationResultsEntry,
+      formalStorageEntry,
     ]);
   });
 
@@ -337,9 +535,9 @@ describe("Testing migration runner", () => {
     connection.failAfterLedgerWrite = true;
     expect(await runTestingMigration(testingEnvironment)).toBe(1);
     expect(mysql.createConnection).toHaveBeenCalledTimes(1);
-    expect(
-      connection.queries.filter((sql) => sql.startsWith("insert into")),
-    ).toHaveLength(1);
+    expect(migrationWrites(connection)).toEqual(ordersWrites);
+    expect(connection.ledger).toEqual([...testingLedger(), ordersEntry]);
+    expect(connection.stream.closed).toBe(true);
     expect(info).not.toHaveBeenCalled();
     expect(JSON.stringify(error.mock.calls)).not.toMatch(
       /fixture_password|mysql:\/\//,
@@ -372,14 +570,25 @@ describe("Production migration runner", () => {
         ssl: { rejectUnauthorized: true, verifyIdentity: true },
       }),
     );
-    expect(
-      connection.queries.filter((sql) => /^CREATE TABLE `/.test(sql)),
-    ).toEqual([
-      expect.stringMatching(/^CREATE TABLE `scenarios`/),
-      expect.stringMatching(/^CREATE TABLE `orders`/),
+    expect(migrationWrites(connection)).toEqual([
+      ...scenariosWrites,
+      ...ordersWrites,
+      ...dummyOperationsWrites,
+      ...benchmarkCasesWrites,
+      ...distanceMatricesWrites,
+      ...optimizationResultsWrites,
+      ...formalStorageWrites,
     ]);
-    expect(connection.ledger).toHaveLength(3);
-    expect(connection.ledger[0]).toEqual(initial[0]);
+    expect(connection.ledger).toEqual([
+      ...initial,
+      { ...initialLedger()[1], created_at: 1793441266963 },
+      ordersEntry,
+      dummyOperationsEntry,
+      benchmarkCasesEntry,
+      distanceMatricesEntry,
+      optimizationResultsEntry,
+      formalStorageEntry,
+    ]);
     expect(connection.stream.closed).toBe(true);
   });
 
@@ -433,84 +642,255 @@ describe("Production migration runner", () => {
 });
 
 describe("installed Drizzle migration parity through the Development runner", () => {
-  it("selects only pending 0002 and preserves hashes, breakpoints and ledger history", async () => {
+  it("applies only pending 0002 through 0007 with their DDL, hashes, and journal timestamps in order", async () => {
     expect(await runDevelopmentMigration(environment)).toBe(0);
-    const ddl = connection.queries.filter((s) =>
-      /^(?:CREATE TABLE `orders`|ALTER TABLE `orders`|CREATE INDEX `orders_)/.test(
-        s,
-      ),
-    );
-    expect(ddl).toHaveLength(3);
-    expect(ddl[0]).toMatch(/^CREATE TABLE `orders`/);
-    expect(ddl[1]).toContain("FOREIGN KEY (`scenario_id`)");
-    expect(ddl[2]).toContain("`orders_scenario_id_id_idx`");
-    expect(connection.queries.join("\n")).not.toContain(
-      "CREATE TABLE `depots`",
-    );
-    expect(connection.queries.join("\n")).not.toContain(
-      "CREATE TABLE `scenarios`",
-    );
+    expect(migrationWrites(connection)).toEqual([
+      ...ordersWrites,
+      ...dummyOperationsWrites,
+      ...benchmarkCasesWrites,
+      ...distanceMatricesWrites,
+      ...optimizationResultsWrites,
+      ...formalStorageWrites,
+    ]);
     expect(connection.ledger).toEqual([
       ...initialLedger(),
-      {
-        id: 3,
-        hash: "78ca3ee6092934f6d6d1583f76fff71fb0a546dc1921c99c87df40d0f7a349a2",
-        created_at: 1793514725884,
-      },
+      ordersEntry,
+      dummyOperationsEntry,
+      benchmarkCasesEntry,
+      distanceMatricesEntry,
+      optimizationResultsEntry,
+      formalStorageEntry,
     ]);
   });
 
-  it("does not reapply a migration already recorded by Drizzle", async () => {
-    connection.ledger.push({
-      id: 3,
-      hash: "78ca3ee6092934f6d6d1583f76fff71fb0a546dc1921c99c87df40d0f7a349a2",
-      created_at: "1793514725884",
-    });
+  it("applies only 0003 through 0007 when the ledger already contains 0000 through 0002", async () => {
+    connection.ledger.push(asRecorded(ordersEntry));
     expect(await runDevelopmentMigration(environment)).toBe(0);
-    expect(connection.ledger).toHaveLength(3);
-    expect(
-      connection.queries.some((s) => s.startsWith("CREATE TABLE `orders`")),
-    ).toBe(false);
-    expect(connection.queries.some((s) => s.startsWith("insert into"))).toBe(
-      false,
-    );
+    expect(migrationWrites(connection)).toEqual([
+      ...dummyOperationsWrites,
+      ...benchmarkCasesWrites,
+      ...distanceMatricesWrites,
+      ...optimizationResultsWrites,
+      ...formalStorageWrites,
+    ]);
+    expect(connection.ledger).toEqual([
+      ...initialLedger(),
+      asRecorded(ordersEntry),
+      dummyOperationsEntry,
+      benchmarkCasesEntry,
+      distanceMatricesEntry,
+      optimizationResultsEntry,
+      formalStorageEntry,
+    ]);
+  });
+
+  it("applies only 0004 through 0007 when the ledger already contains 0000 through 0003", async () => {
+    const recorded = [
+      asRecorded(ordersEntry),
+      asRecorded(dummyOperationsEntry),
+    ];
+    connection.ledger.push(...recorded);
+    expect(await runDevelopmentMigration(environment)).toBe(0);
+    expect(migrationWrites(connection)).toEqual([
+      ...benchmarkCasesWrites,
+      ...distanceMatricesWrites,
+      ...optimizationResultsWrites,
+      ...formalStorageWrites,
+    ]);
+    expect(connection.ledger).toEqual([
+      ...initialLedger(),
+      ...recorded,
+      benchmarkCasesEntry,
+      distanceMatricesEntry,
+      optimizationResultsEntry,
+      formalStorageEntry,
+    ]);
+  });
+
+  it("applies only 0005 through 0007 when the ledger already contains 0000 through 0004", async () => {
+    const recorded = [
+      asRecorded(ordersEntry),
+      asRecorded(dummyOperationsEntry),
+      asRecorded(benchmarkCasesEntry),
+    ];
+    connection.ledger.push(...recorded);
+    expect(await runDevelopmentMigration(environment)).toBe(0);
+    expect(migrationWrites(connection)).toEqual([
+      ...distanceMatricesWrites,
+      ...optimizationResultsWrites,
+      ...formalStorageWrites,
+    ]);
+    expect(connection.ledger).toEqual([
+      ...initialLedger(),
+      ...recorded,
+      distanceMatricesEntry,
+      optimizationResultsEntry,
+      formalStorageEntry,
+    ]);
+  });
+
+  it("applies only 0006 and 0007 when the ledger already contains 0000 through 0005", async () => {
+    const recorded = [
+      asRecorded(ordersEntry),
+      asRecorded(dummyOperationsEntry),
+      asRecorded(benchmarkCasesEntry),
+      asRecorded(distanceMatricesEntry),
+    ];
+    connection.ledger.push(...recorded);
+    expect(await runDevelopmentMigration(environment)).toBe(0);
+    expect(migrationWrites(connection)).toEqual([...optimizationResultsWrites, ...formalStorageWrites]);
+    expect(connection.ledger).toEqual([
+      ...initialLedger(),
+      ...recorded,
+      optimizationResultsEntry,
+      formalStorageEntry,
+    ]);
+  });
+
+  it("applies only 0007 when 0000 through 0006 are already present", async () => {
+    const recorded = [
+      asRecorded(ordersEntry),
+      asRecorded(dummyOperationsEntry),
+      asRecorded(benchmarkCasesEntry),
+      asRecorded(distanceMatricesEntry),
+      asRecorded(optimizationResultsEntry),
+    ];
+    connection.ledger.push(...recorded);
+    expect(await runDevelopmentMigration(environment)).toBe(0);
+    expect(migrationWrites(connection)).toEqual(formalStorageWrites);
+    expect(connection.ledger).toEqual([...initialLedger(), ...recorded, formalStorageEntry]);
+  });
+
+  it("does not run migration DDL or insert a ledger row when 0007 is already recorded", async () => {
+    const recorded = [
+      ...initialLedger(),
+      asRecorded(ordersEntry),
+      asRecorded(dummyOperationsEntry),
+      asRecorded(benchmarkCasesEntry),
+      asRecorded(distanceMatricesEntry),
+      asRecorded(optimizationResultsEntry),
+      asRecorded(formalStorageEntry),
+    ];
+    connection.ledger.push(...recorded.slice(2));
+    expect(await runDevelopmentMigration(environment)).toBe(0);
+    expect(migrationWrites(connection)).toEqual([]);
+    expect(connection.ledger).toEqual(recorded);
+    expect(connection.stream.closed).toBe(true);
   });
 
   it("stops after failed DDL without retry or custom ledger repair", async () => {
     connection.failAtForeignKey = true;
+    connection.failClosing = true;
     expect(await runDevelopmentMigration(environment)).toBe(1);
     expect(mysql.createConnection).toHaveBeenCalledTimes(1);
-    expect(
-      connection.queries.filter((s) => s.startsWith("ALTER TABLE `orders`")),
-    ).toHaveLength(1);
-    expect(
-      connection.queries.some((s) => s.startsWith("CREATE INDEX `orders_")),
-    ).toBe(false);
+    expect(migrationWrites(connection)).toEqual(ordersWrites.slice(0, 2));
     expect(connection.ledger).toEqual(initialLedger());
     expect(connection.queries).toContain("rollback"); // Drizzle control flow, not a DDL rollback guarantee.
     expect(connection.connection.stream.closed).toBe(true);
     expect(info).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining("phase=sql category=query-failed"),
+    );
+    expect(JSON.stringify(error.mock.calls)).not.toContain("ALTER TABLE");
     expect(JSON.stringify(error.mock.calls)).not.toContain("fixture_password");
   });
 
-  it("reports failure after a lost ledger acknowledgement without mutation retry", async () => {
-    connection.failAfterLedgerWrite = true;
-    expect(await runDevelopmentMigration(environment)).toBe(1);
-    expect(connection.ledger).toHaveLength(3); // The outcome can already be committed.
-    expect(
-      connection.queries.filter((s) => s.startsWith("insert into")),
-    ).toHaveLength(1);
-    expect(mysql.createConnection).toHaveBeenCalledTimes(1);
-    expect(info).not.toHaveBeenCalled();
-    expect(JSON.stringify(error.mock.calls)).not.toContain("mysql://");
-  });
+  it.each([
+    {
+      migration: "0002",
+      recorded: [],
+      entry: ordersEntry,
+      writes: ordersWrites,
+    },
+    {
+      migration: "0003",
+      recorded: [asRecorded(ordersEntry)],
+      entry: dummyOperationsEntry,
+      writes: dummyOperationsWrites,
+    },
+    {
+      migration: "0004",
+      recorded: [asRecorded(ordersEntry), asRecorded(dummyOperationsEntry)],
+      entry: benchmarkCasesEntry,
+      writes: benchmarkCasesWrites,
+    },
+    {
+      migration: "0005",
+      recorded: [
+        asRecorded(ordersEntry),
+        asRecorded(dummyOperationsEntry),
+        asRecorded(benchmarkCasesEntry),
+      ],
+      entry: distanceMatricesEntry,
+      writes: distanceMatricesWrites,
+    },
+    {
+      migration: "0006",
+      recorded: [
+        asRecorded(ordersEntry),
+        asRecorded(dummyOperationsEntry),
+        asRecorded(benchmarkCasesEntry),
+        asRecorded(distanceMatricesEntry),
+      ],
+      entry: optimizationResultsEntry,
+      writes: optimizationResultsWrites,
+    },
+    {
+      migration: "0007",
+      recorded: [
+        asRecorded(ordersEntry),
+        asRecorded(dummyOperationsEntry),
+        asRecorded(benchmarkCasesEntry),
+        asRecorded(distanceMatricesEntry),
+        asRecorded(optimizationResultsEntry),
+      ],
+      entry: formalStorageEntry,
+      writes: formalStorageWrites,
+    },
+  ])(
+    "stops after a lost $migration ledger acknowledgement without mutation retry",
+    async ({ recorded, entry, writes }) => {
+      connection.ledger.push(...recorded);
+      connection.failAfterLedgerWrite = true;
+      expect(await runDevelopmentMigration(environment)).toBe(1);
+      expect(migrationWrites(connection)).toEqual(writes);
+      expect(connection.ledger).toEqual([
+        ...initialLedger(),
+        ...recorded,
+        entry,
+      ]);
+      expect(mysql.createConnection).toHaveBeenCalledTimes(1);
+      expect(connection.stream.closed).toBe(true);
+      expect(info).not.toHaveBeenCalled();
+      expect(JSON.stringify(error.mock.calls)).not.toContain("mysql://");
+    },
+  );
 
   it("does not report success when connection closure fails", async () => {
     connection.failClosing = true;
     expect(await runDevelopmentMigration(environment)).toBe(1);
-    expect(connection.ledger).toHaveLength(3);
+    expect(connection.ledger).toEqual([
+      ...initialLedger(),
+      ordersEntry,
+      dummyOperationsEntry,
+      benchmarkCasesEntry,
+      distanceMatricesEntry,
+      optimizationResultsEntry,
+      formalStorageEntry,
+    ]);
+    expect(migrationWrites(connection)).toEqual([
+      ...ordersWrites,
+      ...dummyOperationsWrites,
+      ...benchmarkCasesWrites,
+      ...distanceMatricesWrites,
+      ...optimizationResultsWrites,
+      ...formalStorageWrites,
+    ]);
     expect(connection.connection.stream.closed).toBe(true);
     expect(info).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining("phase=cleanup category=close-failed"),
+    );
     expect(JSON.stringify(error.mock.calls)).not.toContain("mysql://");
   });
 

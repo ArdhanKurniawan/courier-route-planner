@@ -24,7 +24,7 @@ Test:
 - asymmetric matrix accepted; tidak mengasumsikan d(i,j)==d(j,i);
 - null/unreachable/missing pair rejected;
 - stable node order, canonical meter, input/matrix hashes;
-- ACO preflight zero off-diagonal rejection sesuai [docs/33](33_ALGORITHM_SPECIFICATION.md), tanpa mengganti nilai matrix.
+- zero off-diagonal dilaporkan tanpa mengubah nilai matrix sesuai [docs/34](34_OSRM_DISTANCE_CONTRACT.md).
 
 ### Nearest Neighbor
 
@@ -50,9 +50,11 @@ Test:
 - symmetric-only delta shortcut tidak boleh lolos tests;
 - equal/worse candidate tidak diterima, hasil <= NN input.
 
-### ACO
+### ACO — referensi historis
 
-Test:
+Checklist ACO berikut disimpan sebagai referensi Future Development. Scope QA aktif memeriksa Hybrid NN + 2-Opt dan baseline NN. [Issue #75](https://github.com/ArdhanKurniawan/courier-route-planner/issues/75)
+
+Tes historis:
 
 - valid route;
 - fixed seed reproducibility;
@@ -77,7 +79,7 @@ valid closed tour
 + recomputed distance matches
 ```
 
-Tambahkan 0/1/2 customer sesuai contract, known small instances, input immutability, fixed-seed reproducibility, dan generated directed matrices. ACO tidak diwajibkan selalu menang atas NN. Fixtures adalah test data, bukan final scientific defaults atau main datasets.
+Tambahkan 0/1/2 customer, known small instances, immutable input, deterministic reruns, dan generated directed matrices. Fixture sintetis dipakai untuk verifikasi solver. Dataset evaluasi ditetapkan terpisah.
 
 ## 4. Integration tests
 
@@ -88,11 +90,11 @@ Test service + TiDB Dev/Test database untuk:
 - save experiment;
 - route history reconstruction.
 - frozen matrix persistence, immutable setelah order edit;
-- same matrix hash/values/node order untuk kedua algorithms;
+- same matrix hash/values/node order untuk baseline NN dan hasil Hybrid, dengan actual provider provenance;
 - timer excludes OSRM/DB/HTTP/network/serialization/geometry/rendering;
 - raw run persistence sebelum summary; failed/poor runs tidak cherry-picked away;
-- 5 warm-ups dikecualikan, 30 seeded ACO runs dan 30 NN+2-Opt timing samples per dataset;
-- calibration/main identities terpisah, satu global config, dataset-level aggregation;
+- warm-up dan repetisi mengikuti protokol setelah validasi akademik;
+- pilot dan evaluasi dipisahkan, dengan dataset-level aggregation;
 - failed run tetap tersimpan dan incomplete dataset tidak dianggap complete.
 
 OSRM adapter tests memakai mocked responses untuk timeout/provider/null/shape/hash errors; live routability/provider verification terpisah sebelum freeze data formal. Unit algorithms tidak bergantung network.
@@ -108,7 +110,7 @@ Playwright critical flows:
 3. open map;
 4. run small optimization;
 5. view result;
-6. compare algorithms.
+6. compare NN initial distance dan Hybrid distance, lalu verifikasi improvement.
 
 ## 6. Manual QA
 
@@ -414,3 +416,222 @@ Verifikasi read-only pascamigrasi mengonfirmasi tepat tiga entri ledger dengan h
 Tahap berikutnya adalah review PR `testing` → `main`, Quality Gate PR, dan smoke test setelah deployment.
 
 Temuan UX owner: `/login` masih dapat menampilkan form pada sesi admin aktif. Redirect ke home (`/`) dijadwalkan setelah release ke `main` dan sebelum Phase 2B. [Roadmap](18_ROADMAP_BACKLOG.md#phase-1--admin-baseline)
+
+## 23. Live Acceptance Phase 2B di Testing (2026-11-15)
+
+Owner menerima Live Acceptance Save & Regenerate pada Vercel Testing Preview dengan baseline `287ec06` ([PR #48](https://github.com/ArdhanKurniawan/courier-route-planner/pull/48)). Quality Gate baseline lulus. Deployment Preview lama diisolasi sebelum migrasi. Runner Testing menerapkan `0003_dummy_order_operations` sekali dengan exit code `0`. Pemeriksaan read-only mengonfirmasi entri 0003 tunggal dengan hash dan timestamp yang cocok, ledger 0000–0002 utuh, serta kolom, primary key, unique constraints, dan foreign key sesuai migrasi.
+
+| Status | Cakupan bukti |
+|---|---|
+| PASS | Owner memverifikasi sesi admin dan memperoleh HTTP 200 dengan `data: null` dari GET status operasi untuk ID Scenario probe. Jalur ini menjalankan pembacaan ledger melalui koneksi mysql2 dengan verifikasi TLS di runtime Vercel Testing. |
+| PASS | Owner memilih Scenario fixture dan Depot terkait. Preview `random-v1` dengan seed 42, tiga pelanggan, dan radius 50–500 m menghasilkan tiga titik. |
+| PASS | Pada fixture awal, Save menyimpan tiga Order dummy yang terlihat di Orders. Regenerate mengganti ketiga Order dummy, lalu Map menampilkan tiga marker dari batch pengganti. |
+| PASS | Pada fixture terpisah, Regenerate mengganti tiga Order dummy dengan empat. Owner melihat Order manual dengan kode, koordinat, dan atribut tampilan yang sama sebelum dan sesudah penggantian. |
+| PASS | Pembacaan TiDB mengonfirmasi batch terkait hanya tercatat pada Scenario fixture. SC1 (`90001`) tetap terhubung ke Depot awal dan memiliki nol Order pada pemeriksaan pascapengujian. |
+| PASS | Dua operasi pada sesi pengujian Order manual berstatus `confirmed`. Ledger mencatat Save 3 dan Regenerate 4 dengan 3 penggantian, tanpa operasi aktif. Catatan terminal dipertahankan sesuai ADR untuk mencegah replay. |
+| PASS | Verifikasi read-only setelah cleanup menemukan nol Order, nol Scenario, dan nol Depot fixture yang tersisa. |
+| TIDAK DIUJI LIVE | Fault injection `COMMIT_UNKNOWN` belum dijalankan di Vercel Testing karena mekanisme terisolasi tidak tersedia. Penanganan kehilangan ACK COMMIT tercakup dalam [tes offline writer](../tests/unit/dummy-order-writer.test.ts). |
+
+Pengujian transaksi terisolasi sebelumnya di TiDB Testing mencakup rollback setelah INSERT ditolak dan konflik kunci antarkoneksi. Bukti UAT di atas mencakup alur admin di Vercel Testing. Edit Order dummy belum diobservasi pada sesi 15 November ini. Sesi Part E.5 berikutnya mencatat bukti edit dan hapus pada [bagian 25](#25-kontrak-get-setelah-cleanup-phase-2b-part-e5).
+
+## 24. Verifikasi lokal Phase 2B Part E dan E.1
+
+Testing Live Acceptance pada bagian sebelumnya tetap tercatat sebagai bukti untuk baseline `287ec06`. Part E dan E.1 menambahkan mode Production dan guard PUT/DELETE Order dummy pada kandidat lokal. [Kontrak mode dan guard](04_TECH_STACK_ADRS.md#addendum-part-e--production-safe-writer)
+
+| Pemeriksaan lokal Part E dan E.1 | Hasil yang tercatat |
+|---|---|
+| Focused tests | 158/158 PASS |
+| Full offline suite dan coverage | 938/938 PASS pada masing-masing run |
+| ESLint, typecheck, `db:check`, build dan post-build typecheck | PASS. Build standar lulus pada percobaan akhir setelah kegagalan worker CSS Turbopack. |
+
+Tes offline mencakup penolakan berdasarkan mode, guard saat ledger aktif, mutasi manual yang dibatasi `source` pada SQL, perubahan `source` di antara pembacaan dan penulisan, dan penanganan kehilangan respons COMMIT tanpa retry mutasi otomatis. Fault injection `COMMIT_UNKNOWN` live tetap **NOT TESTED**. Bukti UAT edit dan hapus generated Order pada Part E.5 tercatat di [bagian 25](#25-kontrak-get-setelah-cleanup-phase-2b-part-e5).
+
+Tombol Edit dan Hapus masih dapat muncul untuk Order dummy di mode `disabled` dan `recovery`. Server menolak mutasinya. Ini temuan UI Minor yang tidak memblokir Draft PR.
+
+Phase 2B di Production tetap **NOT RELEASED**, aktivasi writer belum dilakukan, dan identitas database fisik dari deployment kandidat **NOT VERIFIED**. Migrasi `0003` di Production dan aktivasi writer memerlukan persetujuan terpisah. Isolasi deployment lama yang masih dapat menulis sebelum aktivasi. [Checklist rilis](12_CI_CD_RELEASE.md#checkpoint-aktivasi-writer-phase-2b)
+
+## 25. Kontrak GET setelah cleanup Phase 2B Part E.5
+
+Pascamerge Testing pada `707a2ef` mencatat PASS untuk Save tiga Order dummy dan satu manual, edit dan hapus Order dummy, perpindahan marker Map, serta Regenerate dengan satu Order manual tetap tersedia. Pemeriksaan read-only TiDB Testing setelah cleanup mengonfirmasi Depot `330001`, Scenario `270001`, dan Order fixture berjumlah nol. Ledger fixture mencatat dua operasi `confirmed` dan nol operasi aktif. SC1 tetap tersedia dengan nol Order.
+
+Sebelum fix Part E.6, GET detail Depot dan Scenario yang telah dihapus mengembalikan `503 UNAVAILABLE`. Probe read-only menunjukkan SELECT TiDB HTTP untuk ID yang sudah tidak ada mengembalikan metadata `types` tanpa `rows`. Validasi transport menolak payload tersebut sebelum repository dapat mengembalikan `null`. Jalur ini sudah ada sebelum Part E.
+
+Perbaikan Part E.6 memakai `SELECT EXISTS` dengan tepat satu flag tervalidasi untuk GET detail. Flag negatif menghasilkan `404 NOT_FOUND`. Flag positif memerlukan tepat satu detail yang valid untuk ID yang sama. Jika detail hilang di antara kedua SELECT, API mengembalikan `503 UNAVAILABLE`. Tes offline memakai transport sintetis dan mencakup respons rusak, kegagalan transport, dan BIGINT di atas batas integer aman JavaScript.
+
+**PASS — OWNER-OBSERVED (Testing).** Pada 21 November 2026 sekitar 22.00–22.01 WIB, owner memeriksa kontrak GET berikut pada [stable Testing alias](https://courier-route-planner-git-testing-ardhankurniawans-projects.vercel.app).
+
+| GET | Hasil |
+|---|---|
+| `/api/scenarios/270001` | HTTP 404 `NOT_FOUND` |
+| `/api/depots/330001` | HTTP 404 `NOT_FOUND` |
+| `/api/scenarios/90001` | HTTP 200 |
+| `/api/depots/150001` | HTTP 200 |
+
+Keempat respons bertipe `application/json` dan memuat `Cache-Control: private, no-store`.
+
+GitHub mencatat [PR #51](https://github.com/ArdhanKurniawan/courier-route-planner/pull/51) dan [PR #53](https://github.com/ArdhanKurniawan/courier-route-planner/pull/53) merged ke `testing`. [Quality Gate 44915404284](https://github.com/ArdhanKurniawan/courier-route-planner/actions/runs/44915404284) selesai **SUCCESS** untuk push ke `testing` pada SHA `bfa597501b09480bca9b5150ad1a26799abed913`.
+
+Bukti browser owner mencatat respons HTTP pada stable Testing alias. Pemetaan alias ke deployment ID dan SHA memerlukan metadata Vercel tersendiri dan belum diverifikasi pada checkpoint ini.
+
+Fault injection live `COMMIT_UNKNOWN` tetap **NOT TESTED**. Identitas SQL fisik Production **NOT VERIFIED**. Migrasi `0003` Production **NOT APPLIED**, writer Production **NOT ACTIVATED**, dan Phase 2B Production **NOT RELEASED**.
+
+## 26. Live Acceptance Benchmark Case Persistence di Testing (2026-11-25)
+
+**PASS.** Acceptance Phase 3A PR #2 memakai fixture sintetis terisolasi di TiDB Testing setelah migrasi `0004_benchmark_cases` terverifikasi. Pengujian awal mengonfirmasi preview deterministik, hash canonical yang cocok, commit satu Benchmark Case dengan tiga points, pembacaan ulang dari sesi independen, dan penolakan sumber yang berubah dengan `SOURCE_CHANGED`. Jalur duplicate UUID sebelumnya mengembalikan `UNAVAILABLE`.
+
+| Pemeriksaan lanjutan | Hasil |
+|---|---|
+| Duplicate UUID dengan hash preview terbaru | `FREEZE_REQUEST_CONFLICT` tanpa membuka transaksi tulis. Pembacaan independen mengonfirmasi satu Benchmark Case dan tiga points yang sama. |
+| Controlled rollback sebelum COMMIT | Pembacaan independen tidak menemukan header maupun points sementara. Benchmark Case awal tetap utuh. |
+| Cleanup operator | Kepemilikan fixture dan hasil transaksi dikonfirmasi dari receipt privat sebelum penghapusan. Pembacaan independen menemukan nol baris fixture tersisa. Fingerprint dua Scenario pembanding tetap sama. |
+
+Lookup UUID yang sudah committed memvalidasi hash sumber terkini. Unique constraint tetap menangani benturan saat request bersamaan. Jika INSERT header gagal, repository hanya melaporkan conflict setelah rollback terkonfirmasi dan pembacaan independen menemukan UUID committed yang valid. [Tes regresi offline](../tests/unit/benchmark-case-persistence.test.ts) · [Harness Testing opt-in](../tests/integration/benchmark-case-persistence.integration.test.ts)
+
+Validasi lokal mencatat 95/95 focused tests, 1.191/1.191 unit tests, ESLint, typecheck, dan `git diff --check` lulus. Build lokal berhenti pada kompilasi Turbopack dan belum terverifikasi pada sesi acceptance. Race antar-request tercakup offline. Fault injection kehilangan ACK untuk `COMMIT_UNKNOWN` dan `ROLLBACK_UNKNOWN` belum dilakukan live. Bukti ini mencakup persistence dan menjadi dasar untuk pekerjaan Scenario Freeze API dan UI berikutnya.
+
+## 27. Phase 6C Run Optimization API dan UI
+
+Phase 6A dan 6B sudah merged ke Testing melalui [PR #78](https://github.com/ArdhanKurniawan/courier-route-planner/pull/78) dan [PR #79](https://github.com/ArdhanKurniawan/courier-route-planner/pull/79). Migration `0006_optimization_results` **SUCCESS + VERIFIED** di Testing. Phase 6C dikembangkan offline. Live Result Persistence Acceptance **PENDING/BLOCKED** sampai tersedia snapshot OSRM yang sah dan ada persetujuan terpisah. Live Distance Matrix generation tetap **DISABLED**.
+
+Halaman `/optimization` menggunakan Benchmark Case dan Distance Matrix yang telah dibekukan. Pemilihan matriks memeriksa detail snapshot yang tersimpan. Run memakai service NN + 2-Opt dan persistence existing. Hasil menyertakan baseline NN, Hybrid, metrik serta urutan kunjungan. Waktu komputasi berlabel `operational-demo`. Persentase dengan baseline nol ditampilkan sebagai tidak berlaku.
+
+| Endpoint | Kontrak |
+|---|---|
+| `POST /api/experiments` | UUID request, ID Benchmark Case dan Distance Matrix, serta expected input hash dan matrix hash. |
+| `GET /api/experiments?requestId=…` | Recovery eksperimen berdasarkan UUID. |
+| `GET /api/experiments/[id]` | Baca definisi eksperimen tersimpan. |
+| `POST /api/experiments/[id]/attempts` | UUID request, nomor run, dan nomor percobaan. |
+| `GET /api/experiments/[id]/attempts` | Baca berdasarkan UUID atau pasangan nomor run dan percobaan. |
+
+Semua endpoint memerlukan admin dan merespons dengan `Cache-Control: private, no-store`. Mutasi memeriksa Origin dan Host. ID BIGINT dikirim sebagai string desimal. Jika hasil mutasi belum pasti, browser mempertahankan UUID dalam sesi dan menyediakan pemeriksaan ulang melalui GET. Respons kosong mempertahankan status belum pasti. UI hanya melanjutkan attempt setelah recovery eksperimen melalui tindakan eksplisit.
+
+Jika sesi berakhir sebelum attempt diterima, UI mempertahankan eksperimen tersimpan dan UUID attempt untuk dilanjutkan secara manual setelah login. Pesan konflik attempt menyebutkan ID eksperimen untuk pemeriksaan hasil tersimpan.
+
+Fixture sintetis dipakai dalam pengujian offline dengan repository mock. [Tes API dan solver](../tests/unit/optimization-api-flow.test.ts) mencakup matriks berarah NN 27 m, Hybrid 24 m, replay, readback, dan penolakan snapshot yang salah. [Tes UI](../tests/unit/optimization-ui.test.tsx) memeriksa tampilan metrik, kondisi tanpa matriks, conflict, sesi kedaluwarsa, dan recovery tanpa mengulang mutasi.
+
+**OFFLINE PASS.** Validasi final mencatat 113/113 focused tests, 1.473/1.473 unit dan component tests, ESLint, typecheck setelah build, dan `db:check` lulus. Build Turbopack lulus dengan CSS font mock. Browser visual **NOT TESTED**.
+
+## 28. Phase 6D Visualisasi rute frozen
+
+Visualisasi `/optimization` hanya tersedia untuk attempt sukses yang telah tersimpan. Endpoint admin `GET /api/experiments/[id]/attempts/[requestId]/visualization` memakai `private, no-store` dan menerima identitas attempt melalui path. Server memeriksa relasi experiment/attempt/Benchmark Case/Distance Matrix, hash, node order, closed tour, dan biaya leg berarah termasuk leg kembali ke Depot.
+
+Tombol **Tampilkan visualisasi rute** membaca snapshot untuk peta Leaflet. Toggle NN dan Hybrid memakai peta yang sama, koordinat asli snapshot, marker Depot `D` dan nomor kunjungan. Garis lurus dilabeli sebagai ilustrasi urutan. Peta snapshot tidak memuat tile, dan kunjungan pada titik berimpit tetap tercantum di daftar. Angka biaya, perbaikan, dan waktu `operational-demo` tetap berasal dari hasil tersimpan. Pembukaan dan pergantian rute tidak menjalankan solver atau menyimpan data.
+
+Kontrak Route diuji offline dengan transport berkuota yang diinjeksi. Kontrak mengikat provider dan profil yang tercatat, membatasi waypoint termasuk Depot kembali, dan memeriksa geometri terhadap snapped waypoints yang dibekukan. Runtime visualisasi hanya membaca snapshot dan menampilkan status geometri tidak tersedia. Aktivasi memerlukan capability Route, reservasi kuota yang dibatasi waktu, dan persetujuan terpisah untuk provider yang sesuai. Graf jalan dapat berubah setelah matriks dibekukan.
+
+**OFFLINE PASS.** 209/209 focused tests dan 1.502/1.502 tests lulus. ESLint, build Turbopack dengan CSS font mock, typecheck setelah build, dan `db:check` lulus. Bukti mencakup [integritas API](../tests/unit/optimization-visualization-api.test.ts), [kontrak Route mock](../tests/unit/frozen-route-geometry.test.ts), dan [regresi Leaflet dan respons usang](../tests/unit/optimization-route-visualization.test.tsx).
+
+Live Result Persistence Acceptance dan acceptance OSRM matrix/geometri tetap **PENDING**. Live Distance Matrix generation tetap **DISABLED**. Browser visual **NOT TESTED**.
+
+## 29. Phase 6E.1 Controlled formal benchmark runner
+
+Runner Node.js lokal menerima detail Benchmark Case dan matriks beku dari bundle privat. Semua input diverifikasi sebelum solver pertama. Tes offline memeriksa provider tunggal, profil dan opsi, identitas dan hash snapshot, jadwal pilot/evaluation, pemisahan warm-up/measured, serta penolakan data rusak. [Tes runner](../tests/unit/formal-benchmark-runner.test.ts) memakai biaya berarah sintetis dan clock terinjeksi untuk memastikan validasi independen berada di luar timer. Tes juga mencakup baseline nol, tanpa perbaikan, kegagalan, determinisme dan hasil parsial. [Protokol dan pemakaian CLI](15_RESEARCH_BENCHMARK_PROTOCOL.md#runner-lokal-phase-6e1)
+
+**OFFLINE PASS.** Validasi mencatat 251/251 focused tests dan 1.524/1.524 tests pada suite offline. ESLint, build Turbopack dengan CSS font mock, typecheck setelah build, dan `db:check` lulus. CLI menolak bundle invalid dengan exit code 2 sebelum membuat file hasil.
+
+Live Result Persistence Acceptance dan acceptance OSRM matrix/geometri tetap **PENDING**. Live Distance Matrix generation tetap **DISABLED**. Formal benchmark dan Browser UAT **NOT TESTED**.
+
+## 30. Phase 6E.2 Formal experiment import dan histori
+
+[Tes import](../tests/unit/formal-benchmark-import.test.ts) memakai record hasil runner v1 pada fixture offline. Bukti mencakup bounds, prefix dan tail, slot serta counter, verifikasi biaya berarah, replay, konflik, dan commit ambigu. [Tes komponen](../tests/unit/formal-experiments-ui.test.tsx) memeriksa pembacaan file hanya setelah tindakan pengguna, preview awal, status interupsi, sanitasi error dan tombol simpan nonaktif. `/experiments` memakai pemeriksaan admin existing dan memproses file di browser.
+
+**OFFLINE PASS.** Validasi akhir mencatat 273/273 focused tests dan 1.543/1.543 tes offline melalui Vitest dengan `envDir: false`, serta ESLint, `db:check`, build Turbopack dengan mock CSS font dan post-build typecheck. Smoke CLI tetap menolak bundle invalid dengan exit code 2. Dua putaran awal Vitest memakai loader env default Vite yang bisa membaca file lokal. Output tes tidak menampilkan nilai env.
+
+Histori dan append diuji dengan repository mock. Repository fisik, import durabel dan verifikasi browser visual belum tersedia pada tahap ini. Live Result Persistence Acceptance, acceptance OSRM, dan evaluasi akademik tetap **PENDING**. [Rancangan persistence](08_DATABASE_DESIGN.md#16-proposal-persistence-eksperimen-formal-phase-6e2)
+
+## 31. Phase 6E.3A Formal storage feasibility
+
+[Tes codec](../tests/unit/formal-artifact-storage.test.ts) mencakup 128 KiB, batas ditambah satu byte, UTF-8 lintas chunk, LF/CRLF, tail, 12 MiB dan overflow, penyalinan byte, urutan, panjang dan SHA-256. [Tes driver](../tests/unit/formal-storage-driver.test.ts) memuat versi dependency terpasang dan menggunakan `fetch` mock untuk memeriksa payload, decoding, token sesi, ACK, readback dan hasil ambigu. Angka ukuran mengukur byte yang diserialisasi tanpa koneksi jaringan TiDB. Model respons mock tidak menetapkan kapasitas atau durabilitas TiDB. [Rincian driver](07_TIDB_GUIDE.md#11-formal-experiment-storage--phase-6e3a)
+
+Focused suite lulus 196/196 dan full suite serial lulus 1.575/1.575 dengan Vitest `envDir: false`. ESLint, `db:check` offline, build Turbopack dengan mock CSS font, dan typecheck setelah build lulus. Tes UI Distance Matrix existing sempat gagal pada putaran paralel karena dua alert setelah remount. File tersebut lulus tiga kali saat dijalankan sendiri dan lulus pada full suite serial. Implementasi UI dan fixture existing tetap utuh.
+
+Repository dan migration `0007` masih proposal. Save History tetap nonaktif. Round-trip byte fisik, kapasitas, atomicity lintas sesi, dan recovery live **NOT VERIFIED**. Live Result Persistence Acceptance, penerimaan provider dan evaluasi akademik tetap **PENDING**.
+
+
+## 32. Phase 6E.3B Physical formal experiment storage
+
+Migration `0007_formal_experiment_storage.sql` **PREPARED, NOT APPLIED**. Verifikasi offline mencakup DDL additive dan hasil mock runner dengan hanya `0007` pending, tidak ada DDL ulang jika sudah tercatat, dan ACK ledger hilang tanpa retry. Schema check memeriksa PK, collation ASCII binary, indeks child, FK RESTRICT, serta SQL dan snapshot historis. [Desain penyimpanan](08_DATABASE_DESIGN.md#16-proposal-persistence-eksperimen-formal-phase-6e2)
+
+Repository diuji memakai HTTP SDK terpasang dan transport tiruan. Tes mencakup byte asli CRLF/UTF-8/tail, posisinya lintas chunk, BIGINT tanpa konversi ke number, ukuran 128 KiB + 1 dan 12 MiB, proyeksi histori tanpa payload, korupsi metadata/referensi/payload, batas halaman, rollback dan outcome ambigu, serta konfirmasi commit dan replay dengan readback penuh. CLI diuji lewat Node.js 24 dengan file sementara. Validasi mencetak ringkasan preliminary dan kedua jalur live tetap diblokir. [Beban mock dan urutan acceptance](07_TIDB_GUIDE.md#12-formal-experiment-repository--phase-6e3b)
+
+Round-trip fisik, visibilitas dan durabilitas transaksi, kapasitas instance, latensi, RU dan batas gateway masih NOT VERIFIED. Apply migration Testing dan live storage acceptance memerlukan persetujuan terpisah. Operational Live Result Persistence Acceptance, formal live import, frozen OSRM input sungguhan, dan persetujuan akademik tetap pending.
+
+## 33. Phase 6E.3C migration 0007 Testing
+
+**SUCCESS + VERIFIED — 29 November 2026.** Menurut laporan eksekusi yang dirujuk owner, baseline `790798cb9c79586389711383eae9377ddb32af40` mencakup [PR #85](https://github.com/ArdhanKurniawan/courier-route-planner/pull/85) dan [post-merge Quality Gate SUCCESS](https://github.com/ArdhanKurniawan/courier-route-planner/actions/runs/46234729985). Setelah approval owner, runner resmi `npm run db:migrate:testing` dipanggil tepat sekali dengan exit code `0`. Resource `route-planner-testing`, logical DB `courier_route_planner_testing`, fingerprint resource dan principal migrator, chain serta hostname TLS 1.3 terverifikasi.
+
+Ledger berisi **8/8** entri. Hash dan timestamp `0000`–`0006` tetap cocok. `0007_formal_experiment_storage.sql` tercatat sekali dengan timestamp `1795932102794` dan SHA-256 `7641fe438e409f061743bd31053418340506b742bdf5d53ce3f439737b587318`. Verifikasi read-only mengonfirmasi ketiga tabel formal kosong, 25 kolom, enam kolasi `ascii_bin`, tiga PK, dua unique key, empat FK `RESTRICT`, dan dua indeks child eksplisit. TiDB turut membuat `formal_datasets_case_fk` dan `formal_datasets_matrix_fk` secara implisit. Pertahankan kedua indeks pada evaluasi biaya penyimpanan.
+
+Saat verifikasi migrasi ini dicatat, repository fisik berstatus **CODE/OFFLINE PASS**. Round-trip artefak, atomic visibility, durabilitas, latensi, RU, kapasitas, dan outcome fault live masih **NOT VERIFIED**. CLI `import` dan `readback` berstatus `ACTIVATION_DISABLED`. Save History, live generation, dan live Route geometry masih nonaktif, sedangkan pilot frozen matrix, Operational Live Result Persistence Acceptance, dan persetujuan akademik masih pending. Hasil probe Just Routing dan acceptance penyimpanan berikutnya tercatat di [bagian 34](#34-probe-justrouting-11-titik) dan [bagian 36](#36-acceptance-penyimpanan-formal-di-testing). [Readiness dan batas pilot](34_OSRM_DISTANCE_CONTRACT.md#21-izin-akademik-just-routing-dan-rencana-pilot-11-titik)
+
+## 34. Probe JustRouting 11 titik
+
+**29 November 2026 — ADAPTER PASS, RECEIPT INCOMPLETE.** Fragmen receipt owner mencatat respons genuine JustRouting yang diterima adapter existing untuk 11 titik Semarang. Hasil mencakup 0 unreachable, 0 invalid, 0 zero off-diagonal, 42 pasangan tak simetris, dan 11 snap source serta 11 snap destination dalam radius 20 m. Kedua hash probe dan waktu `generatedAt` tersedia. Field awal receipt, latensi dan kuota sesudah probe belum tersedia. Owner mencatat 100 request tersisa sebelum probe. [Evidence dan field yang terpotong](34_OSRM_DISTANCE_CONTRACT.md#22-bukti-probe-justrouting-dan-aktivasi-testing)
+
+Probe berjalan nonpersisten. Aktifnya generation, pilot app, pengujian 26/51 titik, serta acceptance operasional dan formal masing-masing memerlukan approval. Aktivasi Testing tetap **PARTIAL** sampai target Preview dan mekanisme penutupan URL lama terverifikasi. Route geometry, CLI import/readback, dan Save History tetap nonaktif.
+
+## 35. Hotfix riwayat Distance Matrix pada Testing
+
+**29 November 2026 — OWNER-OBSERVED.** Benchmark Case #90001 terbuka pada Testing Preview setelah PR #88. GET `/api/benchmark-cases/90001/distance-matrices` mengembalikan `UNAVAILABLE` dengan pesan `Distance Matrix storage unavailable.` UI menampilkan `Riwayat distance matrix belum dapat dimuat.` Kontrak API memetakan error tersebut ke HTTP 503, sementara evidence browser hanya mencakup body respons. Tombol generation terlihat nonaktif. GET yang gagal belum memberi bukti `generationAvailable` pada runtime.
+
+**Mismatch SQL terkonfirmasi offline.** SELECT riwayat membaca `provenance`, sedangkan schema Drizzle dan migration `0005` mendefinisikan kolom `provenance_json`. Hotfix memakai kolom dari schema dengan alias `provenance` untuk mempertahankan proyeksi `page.provenance`. Tes dengan driver TiDB HTTP dan transport mock menolak SQL lama, lalu memverifikasi riwayat legacy, JustRouting, dan OSRMPlus pada SQL yang dikoreksi. Riwayat kosong, paginasi, data rusak, serta kegagalan eksekusi tetap mengikuti kontrak existing. Error asli dari TiDB live belum teramati. [Tes regresi repository](../tests/unit/distance-matrix-persistence.test.ts)
+
+**PENDING LIVE VERIFICATION.** Setelah review, merge, dan redeploy Testing Preview yang disetujui, cocokkan SHA serta target alias. Dengan admin yang berwenang, verifikasi GET memberi HTTP 200, `generationAvailable: false`, dan hasil riwayat yang valid. `data: []` hanya berlaku bila riwayat benar-benar kosong. Periksa pesan UI dan pastikan blok WAF untuk URL immutable lama masih efektif. Jika GET gagal lagi, hentikan tahap acceptance untuk diagnosis read-only Testing dengan principal aplikasi melalui approval terpisah.
+
+## 36. Acceptance penyimpanan formal di Testing
+
+**PASS — penyimpanan fisik Testing.** Laporan acceptance live mencatat Batch #1 (4.930 byte, satu chunk) dan Batch #30001 (131.073 byte, dua chunk). Batch #60001 menyimpan tepat 5 MiB (5.242.880 byte, 40 chunk). Readback independen menghasilkan byte dan SHA-256 identik, termasuk UTF-8 lintas chunk, CRLF, dan tail parsial satu byte. Run 5 MiB memakai 94 request HTTP, satu COMMIT, dan nol retry write. Penyimpanan 12 MiB dan 64 sumber asli masih **NOT VERIFIED** secara live.
+
+**PASS — rekonsiliasi terarah.** Observer independen pada run awal melihat nol baris sebelum COMMIT. Satu COMMIT dan satu ROLLBACK terkonfirmasi. Rekonsiliasi Batch #90001 menemukan tepat satu header, satu dataset, dan satu chunk. Winner 2.486 byte cocok persis, dengan Case #120001 dan Matrix #1. Service mengembalikan `replayed` untuk SHA identik dan `CONFLICT` untuk SHA berbeda. Rekonsiliasi memakai 11 request HTTP dan nol append atau SQL write.
+
+**NOT VERIFIED — konflik paralel dan kehilangan ACK.** Contender mencapai INSERT. Bukti live tidak memuat kode terstruktur `1062`, dan akar penyebabnya belum terbukti. Kehilangan ACK COMMIT/ROLLBACK tercakup oleh mock. Owner menyetujui penundaan verifikasi live hanya untuk rancangan CLI Testing dengan satu host, satu writer aktif, tanpa retry write, serta readback dan rekonsiliasi atas execution key yang sama. Gate penyimpanan tanpa pembatasan masih terbuka. Artefak acceptance kapasitas dan pilot integrasi berada di luar evaluasi akademik utama.
+
+**BLOCKED — Windows trust bootstrap.** Mock offline menunjukkan bahwa caller dapat menentukan path executable sebelum otoritas host, SID, dan path terverifikasi. Launcher native, provisioning administrator, dan aktivasi operator berstatus **DEFERRED**. Acceptance penyimpanan ini tidak memberikan izin mengaktifkan CLI. [Status aktivasi dan urutan lanjutan](15_RESEARCH_BENCHMARK_PROTOCOL.md#status-penyimpanan-formal-dan-aktivasi-operator)
+
+## 37. Formal History list read-only
+
+**OFFLINE IMPLEMENTATION.** `/experiments` memisahkan preview JSONL lokal dari riwayat batch tersimpan. `GET /api/formal-experiments` memerlukan sesi admin, Vercel Preview branch `testing`, `APP_ENV=testing`, dan konfigurasi database aplikasi Testing. Respons memakai `Cache-Control: private, no-store`. Satu SELECT header mengambil hingga 25 batch terbaru. Evidence daftar tetap `preliminary`, tanpa membaca chunk atau merekonstruksi artefak. Respons kosong hanya berlaku untuk bacaan kosong yang berhasil. [Kontrak dan batas daftar](15_RESEARCH_BENCHMARK_PROTOCOL.md#formal-history-list-read-only)
+
+**LIVE PASS — OWNER UAT, 6 Desember 2026.** Pada alias Testing dari PR #91, owner mengonfirmasi konfigurasi Testing dan menunjukkan GET HTTP 200 pada 10:20:05 GMT, `Cache-Control: private, no-store`, `Content-Type: application/json`, dan Vercel cache MISS. Empat baris tampil dengan evidence `preliminary`. Label `release-gate`, `storage-5mib`, dan `storage-two-chunk` sesuai bukti batch parsial dengan satu attempt direncanakan, nol aktual, dan satu belum lengkap. `case120001-pilot` lengkap dengan satu attempt aktual dan berhasil. Label eksekusi ini berbeda dari ID fisik batch. Preview lokal 12 MiB tetap tampil dan Save History nonaktif. Ukuran, durasi, dan hitungan SQL live tidak diukur. Binding konfigurasi berasal dari konfirmasi owner. Bukti satu SELECT berasal dari mock offline.
+
+## 38. Formal History Detail read-only
+
+**OFFLINE IMPLEMENTATION.** Detail dibuka dengan memilih batch. GET memakai label dan UUID eksekusi, sesi admin, dan guard Testing Preview yang sama dengan daftar. Header melebihi 5 MiB atau 40 chunk ditolak sebelum pembacaan sumber dan chunk. Baca ulang memakai satu header, satu query referensi batched, dan paling banyak sepuluh query halaman chunk. Batas SQL keseluruhan 20 detik, timeout HTTP yang sudah ada 5 detik per request, dan anggaran handler 30 detik. Pembatalan menghentikan penjadwalan SQL berikutnya dan diteruskan ke fetch serta pembacaan body. Status penghentian SQL yang sudah diterima server TiDB tidak dibuktikan.
+
+Respons detail memakai proyeksi JSON paling banyak 1 MiB termasuk envelope. UI menampilkan metadata sumber serta metrik skalar yang tersedia dengan 25 attempt per halaman lokal. Bukti `snapshot-and-routes-verified` mengikuti verifikasi snapshot/rute saat impor dan integritas artefak saat readback. Import, recovery, dan parser 12 MiB mengikuti kontrak existing. **Detail live acceptance belum dijalankan.** [Kontrak detail read-only](15_RESEARCH_BENCHMARK_PROTOCOL.md#formal-history-detail-read-only)
+
+## 39. Ringkasan hasil formal per dataset
+
+**Phase 6F.1 — implementasi offline.** Formal History Detail merangkum setiap dataset dari satu respons yang sudah ada. Tes mencakup pemisahan warm-up dan attempt terukur, denominator setiap metrik, batch parsial tanpa pengukuran berhasil, nilai nol dan nilai absen, presisi mentah, serta pembacaan detail dan paginasi lokal tanpa request tambahan. Batas baca Testing Preview, sesi admin, dan Save History nonaktif tetap berlaku. [Kontrak ringkasan dan format tampilan](15_RESEARCH_BENCHMARK_PROTOCOL.md#ringkasan-hasil-formal-per-dataset)
+
+Owner mengamati INP sekitar 1.962,7 ms pada Freeze dan 1.844,3 ms pada generasi 51×51. Durasi interaksi ini dicatat terpisah dari waktu solver dan provider. Penyebabnya belum diukur.
+
+**Kapasitas JustRouting.** Case #120001 / Matrix #1 lulus live pada 11×11. Generasi Case #150001 / Matrix #30001 pada 26×26 berhasil menurut bukti owner. JSON lengkap, UUID, dan validasi hash matriks 26×26 masih tertunda. Respons 51×51 dari owner untuk Case #180001 / Matrix #60001 lulus validasi integritas hash dengan `restoreDistanceMatrixSnapshot`. Seluruh 2.601 sel valid dan `comparisonEligible=true`. Bukti GET independen, jumlah dispatch historis, dan penggunaan kuota belum tersedia. Shutdown serta containment WAF ditunda oleh owner. Risiko request generasi tambahan, penggunaan kuota, dan penyimpanan matriks tambahan tetap terbuka hingga containment terverifikasi. Ketiga ukuran merupakan pilot teknis, di luar evaluasi akademik utama.
+
+## 40. Ekspor CSV attempt formal
+
+**Phase 6F.2 — implementasi offline.** Tes mencakup CSV satu batch dengan semua slot terencana, termasuk batch parsial tanpa hasil dan batch dengan lebih dari 25 slot. Kasus mencakup hitungan dan identitas yang tidak konsisten, field berbahaya, presisi mentah, BIGINT, nilai kosong, dan atribusi. Tes UI memeriksa Blob, nama file, pelepasan object URL, pergantian pilihan, pencegahan unduhan ganda saat klik ganda atau Enter ditahan, percobaan ulang setelah gagal, serta jumlah request yang tetap. Tes jalur baca juga mencocokkan proyeksi versi algoritma dan sumber timer dengan artefak yang sudah tersedia serta memeriksa batas respons dan jumlah SELECT yang berlaku. [Skema dan batas ekspor](15_RESEARCH_BENCHMARK_PROTOCOL.md#ekspor-csv-attempt-formal)
+
+## 41. Results artefak lokal
+
+**Phase 6F.3 — implementasi offline.** Halaman admin Results memakai parser yang sama dengan preview Experiments. Tes dengan data sintetis mencakup file invalid, batas 12 MiB, pemilihan ulang, pembacaan kedaluwarsa, ketiadaan unggahan dan penyimpanan, tabel serta grafik, dan paginasi audit kegagalan lokal. Tes agregasi mencakup bobot dataset yang sama saat jumlah percobaan berhasil berbeda, denominator per metrik, slot parsial, nol dan nilai absen, Pilot, serta penolakan agregasi saat hash matriks atau ID Order berulang. [Kontrak Results](15_RESEARCH_BENCHMARK_PROTOCOL.md#results-artefak-lokal)
+
+Satu eksperimen lokal pada 12 Desember 2026 memakai enam dataset, 12 warm-up, dan 60 percobaan terukur. Seluruh 72 slot berhasil. Validator CLI offline selesai dengan exit code 0 dan tingkat bukti `preliminary`. Pemeriksaan lokal terpisah mencocokkan 144 tur dan biaya berarah dengan matriks beku. Artefak asli tetap privat dan dipakai untuk smoke test pembacaan tanpa menjalankan ulang eksperimen. Evaluasi bersifat deskriptif dan umpan balik dosen masih tertunda.
+
+## 42. UAT Results dan penerimaan Phase 6G
+
+[PR #95](https://github.com/ArdhanKurniawan/courier-route-planner/pull/95) sudah merged ke Testing pada `58c1a42279212ae88d56c18f645ccf5d37525a0d`. [Quality Gate PR](https://github.com/ArdhanKurniawan/courier-route-planner/actions/runs/48993651862) dan [Quality Gate pascamerge](https://github.com/ArdhanKurniawan/courier-route-planner/actions/runs/48993997118) lulus. Deployment Testing `dpl_GxL5UtY96jdgcDk4z8BKj8zvSJM8` berstatus READY pada SHA tersebut. Owner menerima UAT visual dan fungsional Results dengan JSONL asli. Enam dataset, 12 warm-up, 60 percobaan terukur, dan seluruh 72 slot berhasil tampil bersama provenance, metrik, grafik, serta ringkasan ukuran dengan bobot dataset sama. Aktivitas jaringan browser tidak direkam pada UAT ini. Pemrosesan lokal tanpa transfer atau persistensi ditopang review sumber dan tes offline. Bukti tetap `preliminary` dan artefak eksperimen utama tetap privat serta belum tersimpan di basis data.
+
+Setelah perubahan finalisasi masuk ke Testing, cakupan minimum Phase 6G menggunakan kembali bukti alur Depot/Scenario/Order, Map, Freeze, matriks beku, optimasi, History/CSV, dan Results yang sudah diterima. Pemeriksaan baru dibatasi pada perubahan finalisasi.
+
+1. Pastikan Dashboard dan About menjelaskan akses dan kemampuan saat ini. Buka tautan ke Scenario, Map, Benchmark Cases, Run Optimization, Results, dan Riwayat Formal. Periksa navigasi desktop, seluler, dan keyboard.
+2. Pastikan dua menu placeholder sudah keluar dari sidebar. Buka URL lama `/benchmark-batches` dan `/export-results`. Keduanya harus menuju Riwayat Formal di Experiments dengan login admin yang tetap berlaku. Di Testing, detail batch tersimpan tetap menjadi jalur unduh CSV. Gunakan batch yang sudah tersedia. Kondisi di luar Testing ditopang tes guard offline.
+3. Masuk sebagai admin dari header, buka dua halaman terlindungi termasuk satu halaman selain Depot, lalu gunakan Keluar di header. Pastikan kembali ke login. Uji tombol Back dan buka langsung halaman terlindungi untuk memastikan keduanya meminta sesi baru. Verifikasi Depot hanya memiliki aksi Keluar dari header. Cakupan kegagalan request dan penekanan berulang tersedia di tes offline.
+
+[Status aktif dan risiko rilis](18_ROADMAP_BACKLOG.md#phase-6g--penerimaan-mvp-dan-rilis)
+
+## 43. Kandidat Production akademik
+
+Koreksi privilege MIGRATOR Production diterima berdasarkan bukti owner. Scope literal Production mempertahankan `CREATE`, `SELECT`, `INSERT`, `ALTER`, `INDEX`, dan `REFERENCES`, dengan `USAGE` global. Grant `ALTER` dan `INDEX` pada scope tambahan telah dicabut. Database Production masih pada prefix `0002`. Migration `0003`–`0007` memerlukan persetujuan tersendiri.
+
+Validasi offline kandidat mencakup guard Production yang default tertutup, scope admin riset JustRouting dan persetujuan koordinat, parameter tetap 40/2 yang diteruskan ke reservasi, reaksi saat Redis tidak tersedia atau kuota habis, serta pembacaan dan recovery snapshot. Tes Redis mock memeriksa satu reservasi atomik dan key yang konsisten antar-klien. Status ini belum mencakup aktivasi, cutover, atau UAT Production. [Scope, konfigurasi, dan urutan cutover](34_OSRM_DISTANCE_CONTRACT.md#23-production-akademik-dengan-satu-key-justrouting)
