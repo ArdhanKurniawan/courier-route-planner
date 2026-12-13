@@ -24,6 +24,15 @@ const preview = {
   DISTANCE_MATRIX_OSRM_PLUS_REQUESTS_PER_SECOND: "1",
 };
 const hash = "b".repeat(64);
+const production: Record<string, string | undefined> = {
+  ...preview,
+  APP_ENV: "production",
+  VERCEL_ENV: "production",
+  VERCEL_TARGET_ENV: "production",
+  VERCEL_GIT_COMMIT_REF: "main",
+  DATABASE_URL: "mysql://fixture:fixture@db.example.invalid/courier_route_planner_production",
+  DISTANCE_MATRIX_PRODUCTION_ACADEMIC: "1",
+};
 
 function nodesOf(size: number): DistanceMatrixNode[] {
   return Array.from({ length: size }, (_, index) => ({
@@ -49,7 +58,7 @@ function table(nodes: DistanceMatrixNode[]) {
   };
 }
 
-function setup(size = 11, environment = preview) {
+function setup(size = 11, environment: Record<string, string | undefined> = preview) {
   const nodes = nodesOf(size);
   const response = table(nodes);
   const fetcher = vi.fn<typeof fetch>().mockImplementation(async () => Response.json(response));
@@ -80,6 +89,75 @@ describe("verified Testing-only provider configuration", () => {
       DISTANCE_MATRIX_JUST_ROUTING_API_KEY: "invalid\nkey",
       DISTANCE_MATRIX_OSRM_PLUS_REQUESTS_PER_SECOND: "0",
     })).toEqual([]);
+  });
+});
+
+describe("shared JustRouting quota and Production academic configuration", () => {
+  it.each([preview, production])("uses the same fixed limit in $APP_ENV", (environment) => {
+    const configs = getMatrixProviderConfigs(environment);
+    expect(configs.find(({ id }) => id === "just-routing")?.quota).toEqual({
+      requests: 40,
+      requestWindowSeconds: 86_400,
+      requestsPerSecond: 2,
+    });
+  });
+
+  it("resolves Production to JustRouting only even with OSRMPlus flags present", () => {
+    expect(getMatrixProviderConfigs(production)).toMatchObject([
+      { id: "just-routing", maxPoints: 51, snapRadiusM: 20 },
+    ]);
+  });
+
+  it.each([
+    { DISTANCE_MATRIX_PRODUCTION_ACADEMIC: undefined },
+    { DISTANCE_MATRIX_PRODUCTION_ACADEMIC: "0" },
+    { DISTANCE_MATRIX_PRODUCTION_ACADEMIC: "true" },
+    { DISTANCE_MATRIX_GENERATION: "0" },
+    { APP_ENV: "testing" },
+    { NODE_ENV: "development" },
+    { VERCEL: undefined },
+    { VERCEL_ENV: "preview" },
+    { VERCEL_TARGET_ENV: "preview" },
+    { VERCEL_TARGET_ENV: undefined },
+    { VERCEL_GIT_COMMIT_REF: "feature/other" },
+    { DATABASE_URL: undefined },
+    { DATABASE_URL: "mysql://fixture:fixture@db.example.invalid/courier_route_planner_testing" },
+    { DISTANCE_MATRIX_JUST_ROUTING_VERIFIED: "0" },
+    { DISTANCE_MATRIX_JUST_ROUTING_API_KEY: undefined },
+    { DISTANCE_MATRIX_JUST_ROUTING_API_KEY: "invalid\nkey" },
+    { DISTANCE_MATRIX_OSRM_SNAP_RADIUS_M: "0" },
+    { DISTANCE_MATRIX_JUST_ROUTING_MAX_POINTS: "52" },
+  ])("fails closed for %j", (overrides) => {
+    expect(getMatrixProviderConfigs({ ...production, ...overrides })).toEqual([]);
+  });
+
+  it.each([
+    ["Testing with a limited reservation", { ...preview, DISTANCE_MATRIX_OSRM_PLUS_VERIFIED: "0" }, "limited"],
+    ["Testing with unavailable Redis", { ...preview, DISTANCE_MATRIX_OSRM_PLUS_VERIFIED: "0" }, "unavailable"],
+    ["Production with a limited reservation", production, "limited"],
+    ["Production with unavailable Redis", production, "unavailable"],
+  ] as const)("does not dispatch in %s", async (_name, environment, outcome) => {
+    const { manager, nodes, quota, fetcher } = setup(51, environment);
+    quota.reserve.mockResolvedValueOnce(outcome);
+    await expect(manager.generate(hash, nodes, undefined, {
+      mode: "research", provider: "just-routing",
+    })).rejects.toMatchObject({ code: outcome === "limited" ? "PROVIDER_CAPACITY" : "QUOTA_UNAVAILABLE" });
+    expect(quota.reserve).toHaveBeenCalledExactlyOnceWith("just-routing", {
+      requests: 40,
+      requestWindowSeconds: 86_400,
+      requestsPerSecond: 2,
+    }, 2601);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("uses one JustRouting attempt for an approved Production request and no fallback on vendor rejection", async () => {
+    const { manager, nodes, quota, fetcher } = setup(11, production);
+    fetcher.mockResolvedValueOnce(new Response(null, { status: 429 }));
+    await expect(manager.generate(hash, nodes, undefined, {
+      mode: "research", provider: "just-routing",
+    })).rejects.toMatchObject({ code: "PROVIDER_CAPACITY" });
+    expect(quota.reserve).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 });
 

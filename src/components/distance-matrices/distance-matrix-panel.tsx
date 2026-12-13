@@ -142,6 +142,7 @@ export default function DistanceMatrixPanel({
   const url = "/api/benchmark-cases/" + encodeURIComponent(caseId) + "/distance-matrices";
   const [after, setAfter] = useState<string | null>(null);
   const [researchProvider, setResearchProvider] = useState<MatrixProviderId>();
+  const [approvedInput, setApprovedInput] = useState<string>();
   const [selection, setSelection] = useState<
     { id: string } | { snapshot: StoredDistanceMatrix }
   >();
@@ -151,25 +152,33 @@ export default function DistanceMatrixPanel({
   }, [selection]);
 
   const history = useBenchmarkRead<
-    DistanceMatrixPage & { generationAvailable: boolean; generationProviders?: MatrixProviderId[] }
+    DistanceMatrixPage & {
+      generationAvailable: boolean;
+      generationProviders?: MatrixProviderId[];
+      academicOnly: boolean;
+    }
   >(url + (after ? "?" + new URLSearchParams({ after }) : ""), isMatrixHistory);
   const historyPage =
     history.result && "data" in history.result ? history.result.data : undefined;
   const page =
-    typeof historyPage?.generationAvailable === "boolean" &&
-    (historyPage.generationProviders === undefined ||
-      (Array.isArray(historyPage.generationProviders) && historyPage.generationProviders.every(isMatrixProviderId))) &&
+    historyPage &&
     (historyPage.nextCursor === null || typeof historyPage.nextCursor === "string")
       ? historyPage
       : undefined;
-  const generationProviders = page?.generationProviders ?? [];
+  const generationProviders = Array.isArray(page?.generationProviders) &&
+    page.generationProviders.every(isMatrixProviderId) ? page.generationProviders : [];
+  const academicOnly = page?.academicOnly === true;
+  const generationAvailable = page?.generationAvailable === true && generationProviders.length > 0 &&
+    (page.academicOnly === false || (academicOnly && generationProviders.includes("just-routing")));
+  const inputIdentity = caseId + ":" + inputHash;
+  const academicApproved = approvedInput === inputIdentity;
   const researchUnavailable = researchProvider !== undefined && !generationProviders.includes(researchProvider);
   const generation = useMatrixGeneration({
     url,
     caseId,
     inputHash,
     pointCount,
-    available: page?.generationAvailable === true,
+    available: generationAvailable,
     onSaved: (snapshot) => {
       setSelection({ snapshot });
       setAfter(null);
@@ -178,6 +187,18 @@ export default function DistanceMatrixPanel({
   });
   const displayedProvider = generation.pending ? generation.lockedProvider : researchProvider;
   const displayedProviderUnavailable = displayedProvider !== undefined && !generationProviders.includes(displayedProvider);
+
+  function generateMatrix() {
+    if (academicOnly) {
+      if (!academicApproved) return;
+      setApprovedInput(undefined);
+      void generation.generate({ mode: "research", provider: "just-routing" }, true);
+      return;
+    }
+    void generation.generate(
+      researchProvider ? { mode: "research", provider: researchProvider } : { mode: "operational" },
+    );
+  }
 
   return (
     <section
@@ -191,7 +212,7 @@ export default function DistanceMatrixPanel({
         Buat snapshot jarak jalan OSRM dari {pointCount} titik yang tersimpan
         di Benchmark Case ini.
       </p>
-      {page?.generationAvailable === false && !generation.error && (
+      {page && !generationAvailable && !generation.error && (
         <p role="status" className={mutedClass}>
           Pembuatan distance matrix dinonaktifkan.
         </p>
@@ -212,7 +233,23 @@ export default function DistanceMatrixPanel({
       {generation.error && (
         <p role="alert" className={errorClass}>{generation.error}</p>
       )}
-      {(generationProviders.length > 0 || displayedProvider) && (
+      {academicOnly && generationAvailable && (
+        <div className="space-y-2">
+          <p className={mutedClass}>
+            JustRouting tersedia untuk riset akademik nonkomersial. Koordinat beku akan dikirim ke JustRouting.
+          </p>
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={academicApproved}
+              disabled={!generation.canGenerate}
+              onChange={(event) => setApprovedInput(event.target.checked ? inputIdentity : undefined)}
+            />
+            Saya mengonfirmasi semua titik sintetis atau publik, non-sensitif, dan telah disetujui untuk riset ini.
+          </label>
+        </div>
+      )}
+      {page?.academicOnly === false && (generationProviders.length > 0 || displayedProvider) && (
         <div className="max-w-md space-y-1">
           <label htmlFor="distance-matrix-mode" className="block text-sm font-medium">
             Mode pembuatan
@@ -237,19 +274,15 @@ export default function DistanceMatrixPanel({
             )}
           </select>
           <p id="distance-matrix-mode-help" className={mutedClass}>
-            Mode operasional dapat berganti provider secara otomatis. Mode riset mengunci provider yang dipilih.
+            Mode operasional memakai provider yang tersedia. Mode riset mengunci provider yang dipilih.
           </p>
         </div>
       )}
       <div className="flex flex-wrap gap-2">
         <Button
           size="sm"
-          disabled={!generation.canGenerate || researchUnavailable}
-          onClick={() => void generation.generate(
-            researchProvider
-              ? { mode: "research", provider: researchProvider }
-              : { mode: "operational" },
-          )}
+          disabled={!generation.canGenerate || (academicOnly ? !academicApproved : researchUnavailable)}
+          onClick={generateMatrix}
         >
           {generation.operation === "generate"
             ? "Membuat distance matrix…"

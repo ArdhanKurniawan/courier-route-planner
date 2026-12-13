@@ -129,7 +129,7 @@ Classical Ant System tersedia di [commit arsip](https://github.com/ArdhanKurniaw
 ## Phase 6G — Penerimaan MVP dan rilis
 
 - Setelah Quality Gate dan deploy Testing untuk kandidat finalisasi, uji perubahan navigasi, keterangan kemampuan, dan Logout lintas halaman. Gunakan bukti UAT yang sudah diterima untuk alur inti dan Results. [Cakupan minimum](14_TESTING_QA.md#42-uat-results-dan-penerimaan-phase-6g)
-- Sebelum persetujuan promosi, verifikasi target aplikasi dan ledger/schema Production untuk migrasi yang diperlukan, guard efektif per environment, serta kemampuan pemulihan. Putuskan ketersediaan provider setelah menutup risiko containment. Kesiapan schema dan provider Production masih perlu dibuktikan. Data riset Testing tetap di Testing.
+- Owner memilih Production akademik admin-only dengan satu key JustRouting Free bersama Testing. Koreksi grant MIGRATOR diterima. Implementasi kandidat tetap offline dengan Production default tertutup. Rilis masih membutuhkan review publikasi, regresi Testing, containment, konfigurasi, snapshot pemulihan, persetujuan migration `0003`–`0007`, release PR, dan satu UAT akademik Production. Data riset Testing tetap di Testing. [Kontrak dan cutover](34_OSRM_DISTANCE_CONTRACT.md#23-production-akademik-dengan-satu-key-justrouting)
 
 ## Phase 7 — Research runner
 
