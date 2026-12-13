@@ -1,12 +1,12 @@
 # MANIFEST
 
-Actual filesystem bytes and SHA-256, updated 2026-12-13 for MVP finalization. Scope: documentation-pack sources, MASTER_GUIDE.md and the Gate 1 closure report. MANIFEST.md is excluded to avoid a self-hash cycle. Regenerate after changing a covered source or its line endings.
+Actual filesystem bytes and SHA-256, updated 2026-12-13 for the academic MVP release and Production UAT. Scope: documentation-pack sources, MASTER_GUIDE.md and the Gate 1 closure report. MANIFEST.md is excluded to avoid a self-hash cycle. Regenerate after changing a covered source or its line endings.
 
 | File | Bytes | SHA-256 |
 |---|---:|---|
 | `AGENTS.md` | 9661 | `1093d454e57dd4b8e65d5127e2db02dee033d62b44915cb95d37feda9781b082` |
 | `CONTRIBUTING.md` | 3374 | `5178a38f18e0a5fab959217819915c56c499e2067243e600a7c6aa91b67177c2` |
-| `MASTER_GUIDE.md` | 441934 | `a2fff4d721c5e2d5f813366688d9604699d30442d4da3d7f5d2b5cb069c0930f` |
+| `MASTER_GUIDE.md` | 441878 | `a1309fa1b5d2bd3d71fd06c15669fd0eae30ef2baf018bd072e08065b556a1ce` |
 | `README.md` | 29950 | `36d6139a50286b6719eed21de80a9ced1424a5d49b7c7faa4177f67365c1125d` |
 | `THIRD_PARTY_NOTICES.md` | 2518 | `a9722a66fbf7e99a3990e6d419f4a4a80d4a55956af256a910bb698a9f284c7d` |
 | `docs/00_START_HERE.md` | 3209 | `750cc6bc2c124e1670463a4a40e490854448f5d9f804da14da491b1353e7f423` |
@@ -23,11 +23,11 @@ Actual filesystem bytes and SHA-256, updated 2026-12-13 for MVP finalization. Sc
 | `docs/11_GIT_WORKFLOW.md` | 5479 | `297e2928f0b868a2acd70e05e9669cbf815f2066ad4c0f9a8f7aab6028be22a5` |
 | `docs/12_CI_CD_RELEASE.md` | 11481 | `2749d38ec8cdc5db652dea644421fa8a16564703240dca7c8ba2a5be325b79c3` |
 | `docs/13_SECURITY.md` | 5378 | `8854aeca3f9b1d7488a930022ce5fd4bb90d834fefc62a83a18ec8d8a6735035` |
-| `docs/14_TESTING_QA.md` | 91865 | `e39fb60e75110c4cfd730a29dd8086dfc363258906c030c9f09e81cf942072e6` |
+| `docs/14_TESTING_QA.md` | 94960 | `83224b309c65dcb547690909ba303ccf3385e1b3e74362893ea649e426e4a8c0` |
 | `docs/15_RESEARCH_BENCHMARK_PROTOCOL.md` | 30385 | `1ce9513fe60d5448232c50485005ac1fcafcd1e3414d3a6ffd39e1d71513b5e3` |
 | `docs/16_OBSERVABILITY_RUNBOOK.md` | 4592 | `093866e6c665d45889946deb329304a179502586d1ba627291968b679dd0768a` |
 | `docs/17_SETUP_FROM_ZERO.md` | 25966 | `b77e1c42a26a2c02c02523bec7559558f07931991ecfe9a3f94fff31d9764b8b` |
-| `docs/18_ROADMAP_BACKLOG.md` | 15193 | `7369ea42c883dad0671d935676b42abb36307104f652d0e7d6e9586279315bdc` |
+| `docs/18_ROADMAP_BACKLOG.md` | 15007 | `48800aa68d2daa73ff67be36e7568e527b1bee01a0bdef2a504ac68d787d3b27` |
 | `docs/19_DEFINITION_OF_DONE.md` | 11515 | `5fde4f43a07c0250f12630bdc9356b4e63cc7e11e7e9d7339daccba62e75d9e6` |
 | `docs/20_TEAM_LEARNING_PLAN.md` | 2213 | `09fbe77ba4edcc886a3c53262755f569e11b5e04365e71bb0215e5e1425a7374` |
 | `docs/21_AI_OPERATING_MODEL.md` | 2517 | `954f9633efe045e84c2aca754d14b9662c53c13225110cf3ed38e5cca2adf391` |
@@ -43,7 +43,7 @@ Actual filesystem bytes and SHA-256, updated 2026-12-13 for MVP finalization. Sc
 | `docs/31_BRANCH_PROTECTION_AND_PUSH_GUARDS.md` | 11924 | `b2cd214540634a62ea6cc0326942746156e60ccf59a6c865353a95b5c10f43e6` |
 | `docs/32_RESEARCH_DECISIONS.md` | 4657 | `3f8567f97aec7024a958bf81046440ebabb8fbdda122d43e5b866652707e05b4` |
 | `docs/33_ALGORITHM_SPECIFICATION.md` | 12748 | `899093e00464391a0b415c7977d26c22c9bbe3978a3e689bc681d067c1cf1d4c` |
-| `docs/34_OSRM_DISTANCE_CONTRACT.md` | 47546 | `586b3880e022c1d56851884cea61889d1f917a1099e4fcc6f19ae5af24bebdd6` |
+| `docs/34_OSRM_DISTANCE_CONTRACT.md` | 45213 | `7751baf32e628d535884fc2875e194b80ce60f278c6e0ab519fdf014957748af` |
 | `templates/ADR_TEMPLATE.md` | 417 | `a50522470baf11c2d1a3b1e08d1827ef961e892bc0c6f66dfdfca8385509d9ca` |
 | `templates/BUG_REPORT_TEMPLATE.md` | 512 | `971fa591198119e7cbef98ba8a5d19111ecafabc993fe745e640d42e6f35ec84` |
 | `templates/FEATURE_TASK_TEMPLATE.md` | 435 | `df6e31a97d8e7a7e4baa0f28066c4054b82f5b9a44a63d2feac10bb303a8d70e` |
