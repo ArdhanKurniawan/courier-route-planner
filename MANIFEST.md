@@ -1,6 +1,6 @@
 # MANIFEST
 
-Actual filesystem bytes and SHA-256, updated 2026-12-10 for the Phase 6F.2 formal attempt CSV export. Scope: documentation-pack sources, MASTER_GUIDE.md and the Gate 1 closure report. MANIFEST.md is excluded to avoid a self-hash cycle. Regenerate after changing a covered source or its line endings.
+Actual filesystem bytes and SHA-256, updated 2026-12-13 for MVP finalization. Scope: documentation-pack sources, MASTER_GUIDE.md and the Gate 1 closure report. MANIFEST.md is excluded to avoid a self-hash cycle. Regenerate after changing a covered source or its line endings.
 
 | File | Bytes | SHA-256 |
 |---|---:|---|
@@ -23,11 +23,11 @@ Actual filesystem bytes and SHA-256, updated 2026-12-10 for the Phase 6F.2 forma
 | `docs/11_GIT_WORKFLOW.md` | 5479 | `297e2928f0b868a2acd70e05e9669cbf815f2066ad4c0f9a8f7aab6028be22a5` |
 | `docs/12_CI_CD_RELEASE.md` | 11481 | `2749d38ec8cdc5db652dea644421fa8a16564703240dca7c8ba2a5be325b79c3` |
 | `docs/13_SECURITY.md` | 5378 | `8854aeca3f9b1d7488a930022ce5fd4bb90d834fefc62a83a18ec8d8a6735035` |
-| `docs/14_TESTING_QA.md` | 88601 | `8be8a620fb9ceb59454e2fc6f76e03f3d20be14089a581f6889011f2aba9cfe1` |
+| `docs/14_TESTING_QA.md` | 90913 | `e127bf99de97dca76f46ac30512c30988cbf06452cd34390efdc792ed73352b5` |
 | `docs/15_RESEARCH_BENCHMARK_PROTOCOL.md` | 30385 | `1ce9513fe60d5448232c50485005ac1fcafcd1e3414d3a6ffd39e1d71513b5e3` |
 | `docs/16_OBSERVABILITY_RUNBOOK.md` | 4592 | `093866e6c665d45889946deb329304a179502586d1ba627291968b679dd0768a` |
 | `docs/17_SETUP_FROM_ZERO.md` | 25966 | `b77e1c42a26a2c02c02523bec7559558f07931991ecfe9a3f94fff31d9764b8b` |
-| `docs/18_ROADMAP_BACKLOG.md` | 12365 | `839fcfe1b8834c9babbadf405ee901d3afabe8070bf287912aaa2cd4f4521694` |
+| `docs/18_ROADMAP_BACKLOG.md` | 15005 | `7fac3b05a4cfbccdbb59da9a10144fcaace8a67603191e17c0032565ac40607e` |
 | `docs/19_DEFINITION_OF_DONE.md` | 11515 | `5fde4f43a07c0250f12630bdc9356b4e63cc7e11e7e9d7339daccba62e75d9e6` |
 | `docs/20_TEAM_LEARNING_PLAN.md` | 2213 | `09fbe77ba4edcc886a3c53262755f569e11b5e04365e71bb0215e5e1425a7374` |
 | `docs/21_AI_OPERATING_MODEL.md` | 2517 | `954f9633efe045e84c2aca754d14b9662c53c13225110cf3ed38e5cca2adf391` |

@@ -27,6 +27,11 @@ describe("formal Experiments preview", () => {
     vi.stubGlobal("fetch", fetch);
     render(<><FormalExperimentsPanel /><FormalHistoryPanel enabled /></>);
     expect(await screen.findByText("Riwayat formal belum dapat dimuat.")).toBeInTheDocument();
+    const history = screen.getByRole("region", { name: "Riwayat formal" });
+    expect(history).toHaveAttribute("id", "riwayat-formal");
+    expect(history).toHaveAttribute("tabindex", "-1");
+    expect(within(history).getByText("Lihat detail", { selector: "strong" })).toBeVisible();
+    expect(within(history).getByText("Unduh CSV attempt", { selector: "strong" })).toBeVisible();
     fireEvent.change(screen.getByLabelText("File JSONL"), { target: { files: [file] } });
     expect(read).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Validasi file" }));
@@ -141,6 +146,8 @@ describe("formal history list", () => {
 
     const { rerender } = render(<FormalHistoryPanel enabled={false} />);
     expect(screen.getByText("Riwayat formal hanya tersedia di Testing.")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Riwayat formal" })).toHaveAttribute("id", "riwayat-formal");
+    expect(screen.queryByText(/Unduh CSV attempt/)).not.toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
     rerender(<FormalHistoryPanel enabled />);
     rerender(<FormalHistoryPanel enabled={false} />);

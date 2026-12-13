@@ -15,10 +15,12 @@ export default function About() {
         <dl className="space-y-4 text-sm text-gray-600 dark:text-gray-400">
           <div>
             <dt className="font-medium text-gray-800 dark:text-white/90">
-              Tahap aplikasi
+              Cakupan MVP
             </dt>
             <dd className="mt-1">
-              Gate 1 selesai. Gate 2 terbuka; Depot CRUD memerlukan login admin.
+              Pengelolaan Depot, Scenario, dan Order serta optimasi satu kendaraan
+              dengan Hybrid Nearest Neighbor + 2-Opt. Tur dimulai dan berakhir di
+              satu Depot. Jarak NN awal dan Hybrid memakai matriks jalan beku yang sama.
             </dd>
           </div>
           <div>
@@ -32,11 +34,13 @@ export default function About() {
           </div>
           <div>
             <dt className="font-medium text-gray-800 dark:text-white/90">
-              Fitur berikutnya
+              Ketersediaan fitur
             </dt>
             <dd className="mt-1">
-              Scenario, Order, peta, optimasi rute, dan benchmark belum
-              diimplementasikan.
+              Pembuatan matriks mengikuti konfigurasi environment dan provider.
+              Results menganalisis file lokal dengan tingkat bukti awal. Riwayat formal
+              dan CSV batch tersimpan hanya tersedia di Testing. Impor formal dan
+              penyimpanan riwayat dari browser dinonaktifkan.
             </dd>
           </div>
         </dl>

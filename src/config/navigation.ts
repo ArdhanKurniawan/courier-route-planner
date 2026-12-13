@@ -1,4 +1,3 @@
-// Presentation-only navigation. These modules do not implement domain behavior.
 type NavigationItem = { title: string; href: string };
 type NavigationGroup = { title: string; items: NavigationItem[] };
 
@@ -29,33 +28,10 @@ export const navigationGroups: NavigationGroup[] = [
   },
   {
     title: "Research",
-    items: [
-      { title: "Benchmark Cases", href: "/benchmark-cases" },
-      { title: "Benchmark Batches", href: "/benchmark-batches" },
-      { title: "Export Results", href: "/export-results" },
-    ],
+    items: [{ title: "Benchmark Cases", href: "/benchmark-cases" }],
   },
   {
     title: "System",
     items: [{ title: "About / Environment Info", href: "/about" }],
   },
 ];
-
-export const plannedModules = navigationGroups
-  .flatMap((group) => group.items)
-  .filter(
-    (item) =>
-      ![
-        "/",
-        "/about",
-        "/depots",
-        "/scenarios",
-        "/orders",
-        "/map",
-        "/dummy-generator",
-        "/benchmark-cases",
-        "/optimization",
-        "/experiments",
-        "/results",
-      ].includes(item.href),
-  );
