@@ -1,10 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useRef, useState } from "react";
 import { useSidebar } from "@/context/SidebarContext";
 import { ThemeToggleButton } from "@/components/common/ThemeToggleButton";
 
-export default function AppHeader() {
+const sessionAction =
+  "inline-flex min-h-11 shrink-0 items-center rounded-lg border border-gray-300 px-3 text-sm font-medium text-gray-700 hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:opacity-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800";
+
+export default function AppHeader({ authenticated }: { authenticated: boolean }) {
   const { isExpanded, isMobileOpen, toggleSidebar, toggleMobileSidebar } =
     useSidebar();
 
@@ -50,7 +54,58 @@ export default function AppHeader() {
         </span>
       </Link>
       <ThemeToggleButton />
+      {authenticated ? <LogoutButton /> : (
+        <Link href="/login" aria-label="Masuk sebagai admin" prefetch={false} className={sessionAction}>
+          Masuk
+        </Link>
+      )}
     </header>
+  );
+}
+
+function LogoutButton() {
+  const inFlight = useRef(false);
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  async function logout() {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setPending(true);
+    setFailed(false);
+    try {
+      const response = await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      if (!response.ok) throw new Error("Logout unavailable.");
+      window.location.replace("/login");
+    } catch {
+      inFlight.current = false;
+      setPending(false);
+      setFailed(true);
+    }
+  }
+
+  return (
+    <div className="relative shrink-0">
+      <button
+        type="button"
+        disabled={pending}
+        onClick={logout}
+        className={sessionAction}
+      >
+        {pending ? "Keluar…" : "Keluar"}
+      </button>
+      {failed && (
+        <p role="alert" className="absolute top-full right-0 mt-2 w-52 rounded-lg border border-gray-200 bg-white p-3 text-sm text-error-700 shadow-sm dark:border-gray-700 dark:bg-gray-900 dark:text-error-400">
+          Belum dapat keluar. Silakan coba lagi.
+        </p>
+      )}
+    </div>
   );
 }
 

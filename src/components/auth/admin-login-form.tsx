@@ -1,10 +1,8 @@
 "use client";
 import { useRef, useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
 
 export default function AdminLoginForm() {
-  const router = useRouter(),
-    lock = useRef(false);
+  const lock = useRef(false);
   const [username, setUsername] = useState(""),
     [password, setPassword] = useState(""),
     [pending, setPending] = useState(false),
@@ -37,7 +35,7 @@ export default function AdminLoginForm() {
       }
       const result = await response.json();
       if (result?.ok !== true) throw new Error("Invalid login response.");
-      router.replace("/depots");
+      window.location.replace("/depots");
     } catch {
       setError(
         "Login belum dapat dipastikan. Muat ulang halaman sebelum mencoba lagi.",

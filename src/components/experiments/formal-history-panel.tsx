@@ -172,10 +172,18 @@ function FormalHistoryList() {
 
 export default function FormalHistoryPanel({ enabled }: { enabled: boolean }) {
   return (
-    <ComponentCard title="Riwayat formal" desc={`Hingga ${formalHistoryListLimit} batch tersimpan terbaru.`}>
-      {enabled
-        ? <FormalHistoryList />
-        : <p className="text-sm">Riwayat formal hanya tersedia di Testing.</p>}
-    </ComponentCard>
+    <section id="riwayat-formal" aria-label="Riwayat formal" tabIndex={-1} className="scroll-mt-24">
+      <ComponentCard title="Riwayat formal" desc={`Hingga ${formalHistoryListLimit} batch tersimpan terbaru.`}>
+        {enabled ? (
+          <>
+            <p className="text-sm text-gray-600 dark:text-gray-400">
+              Buka <strong>Lihat detail</strong> pada batch tersimpan, lalu pilih <strong>Unduh CSV attempt</strong>.
+              Ekspor ini memakai data batch yang dipilih.
+            </p>
+            <FormalHistoryList />
+          </>
+        ) : <p className="text-sm">Riwayat formal hanya tersedia di Testing.</p>}
+      </ComponentCard>
+    </section>
   );
 }
