@@ -28,7 +28,7 @@ export type MatrixProviderConfig = MatrixOsrmConfig & Readonly<{
 
 type Environment = Record<string, string | undefined>;
 const daySeconds = 86_400;
-// Each environment reserves from its own Redis with the same provider account.
+// Testing and Production share the JustRouting reservation window and cooldown in Redis.
 const justRoutingQuota = Object.freeze({
   requests: 40,
   requestWindowSeconds: daySeconds,

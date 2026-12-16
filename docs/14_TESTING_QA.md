@@ -1,6 +1,8 @@
 # 14 — TESTING & QA STRATEGY
 
-**Promotion evidence 2026-10-11:** [PR #20 closure](proses/phase-0/0d/PHASE_0D_MAIN_FOUNDATION_PROMOTION_REPORT.md); current-candidate PR Quality and post-merge main Quality PASS. Vercel NOT integrated; public Production/Preview NOT deployed; Phase 0D/Gate 1 OPEN.
+**Rilis akademik — 13 Desember 2026.** Lihat [migrasi, smoke dan UAT Production](#44-rilis-dan-uat-production-akademik). Catatan sebelumnya mempertahankan status pada saat masing-masing pemeriksaan dilakukan.
+
+**Historical promotion evidence 2026-10-11:** [PR #20 closure](proses/phase-0/0d/PHASE_0D_MAIN_FOUNDATION_PROMOTION_REPORT.md); current-candidate PR Quality and post-merge main Quality PASS. Vercel NOT integrated; public Production/Preview NOT deployed; Phase 0D/Gate 1 OPEN.
 
 ## 1. Testing pyramid
 
@@ -628,10 +630,27 @@ Setelah perubahan finalisasi masuk ke Testing, cakupan minimum Phase 6G mengguna
 2. Pastikan dua menu placeholder sudah keluar dari sidebar. Buka URL lama `/benchmark-batches` dan `/export-results`. Keduanya harus menuju Riwayat Formal di Experiments dengan login admin yang tetap berlaku. Di Testing, detail batch tersimpan tetap menjadi jalur unduh CSV. Gunakan batch yang sudah tersedia. Kondisi di luar Testing ditopang tes guard offline.
 3. Masuk sebagai admin dari header, buka dua halaman terlindungi termasuk satu halaman selain Depot, lalu gunakan Keluar di header. Pastikan kembali ke login. Uji tombol Back dan buka langsung halaman terlindungi untuk memastikan keduanya meminta sesi baru. Verifikasi Depot hanya memiliki aksi Keluar dari header. Cakupan kegagalan request dan penekanan berulang tersedia di tes offline.
 
-[Status aktif dan risiko rilis](18_ROADMAP_BACKLOG.md#phase-6g--penerimaan-mvp-dan-rilis)
+**Hasil Phase 6G.** Owner menerima 9/9 pemeriksaan di Testing, termasuk aksi Keluar di header admin lintas halaman. Regresi Testing setelah [PR #97](https://github.com/ArdhanKurniawan/courier-route-planner/pull/97) juga lulus. [Status rilis](18_ROADMAP_BACKLOG.md#phase-6g--penerimaan-mvp-dan-rilis)
 
 ## 43. Kandidat Production akademik
 
-Koreksi privilege MIGRATOR Production diterima berdasarkan bukti owner. Scope literal Production mempertahankan `CREATE`, `SELECT`, `INSERT`, `ALTER`, `INDEX`, dan `REFERENCES`, dengan `USAGE` global. Grant `ALTER` dan `INDEX` pada scope tambahan telah dicabut. Database Production masih pada prefix `0002`. Migration `0003`–`0007` memerlukan persetujuan tersendiri.
+Koreksi privilege MIGRATOR Production diterima berdasarkan bukti owner. Scope literal Production mempertahankan `CREATE`, `SELECT`, `INSERT`, `ALTER`, `INDEX`, dan `REFERENCES`, dengan `USAGE` global. Grant `ALTER` dan `INDEX` pada scope tambahan telah dicabut. Saat review kandidat, ledger Production baru mencapai `0002`.
 
-Validasi offline kandidat mencakup guard Production yang default tertutup, scope admin riset JustRouting dan persetujuan koordinat, parameter tetap 40/2 yang diteruskan ke reservasi, reaksi saat Redis tidak tersedia atau kuota habis, serta pembacaan dan recovery snapshot. Tes Redis mock memeriksa satu reservasi atomik dan key yang konsisten antar-klien. Status ini belum mencakup aktivasi, cutover, atau UAT Production. [Scope, konfigurasi, dan urutan cutover](34_OSRM_DISTANCE_CONTRACT.md#23-production-akademik-dengan-satu-key-justrouting)
+Validasi offline kandidat mencakup guard Production yang default tertutup, scope admin riset JustRouting dan persetujuan koordinat, parameter tetap 40/2 yang diteruskan ke reservasi, reaksi saat Redis tidak tersedia atau kuota habis, serta pembacaan dan recovery snapshot. Tes Redis mock memeriksa satu reservasi atomik dan key yang konsisten antar-klien. PR #97 lulus 166/166 tes terfokus, 1.840/1.840 tes penuh dalam 85 file, 111/111 tes akhir dan CI resmi.
+
+## 44. Rilis dan UAT Production akademik
+
+**13 Desember 2026 — diterima.** Runner Production menerapkan migrasi `0003`–`0007` sekali pada 18.56.50–18.57.08 WIB, exit code 0 tanpa retry. Verifikasi mencatat ledger `0000`–`0007` lengkap 8/8 dengan digest historis CRLF `0000` tetap utuh, 13 tabel aplikasi ditambah ledger, 113 kolom baru dan nol ketidaksesuaian skema.
+
+[PR #98](https://github.com/ArdhanKurniawan/courier-route-planner/pull/98) merilis isi sumber yang sama dari `testing` (`f84ea07`) ke `main` (`66afefe`). [Quality Gate PR](https://github.com/ArdhanKurniawan/courier-route-planner/actions/runs/49107072377) dan [Quality Gate pascamerge](https://github.com/ArdhanKurniawan/courier-route-planner/actions/runs/49114542905) lulus. Kedua alias menunjuk redeploy READY pada commit masing-masing. Smoke Production setelah redeploy lulus untuk `GET /api/health` (HTTP 200, 567 ms) dan `GET /api/ready` (HTTP 200, 1.043 ms).
+
+Owner menunjukkan akses admin di kedua lingkungan dengan data Depot berbeda. Di Production, owner membuat satu Depot, Scenario **UAT AKADEMIK — SEMARANG 03** dan tiga Order manual. Setelah preview, Freeze menyimpan empat titik sebagai Benchmark Case #1.
+
+| Bukti Production | Hasil yang diterima |
+|---|---|
+| Riwayat dan detail Distance Matrix #1 | JustRouting `driving`, berarah 4×4, tersimpan 2026-12-13 15:12:38.596 UTC. Semua pasangan terjangkau, jarak antartitik positif, radius snapping 20 m. UI menampilkan persetujuan koordinat akademik dan atribusi OpenStreetMap. |
+| Experiment #1, Run 1, Attempt 1 | `operational-demo` tersimpan. NN dan Hybrid NN + 2-Opt sama-sama menempuh 0 → 3 → 1 → 2 → 0. Ketiga pelanggan dikunjungi tepat sekali dan tur valid. |
+| Biaya berarah | Penjumlahan independen dari matriks tersimpan menghasilkan 205,7 + 110,4 + 266,7 + 234,2 = **817 m** untuk kedua tur. Penghematan **0 m (0%)** sah. Waktu komputasi Hybrid 0,307 ms, satu iterasi 2-Opt tanpa perubahan rute yang diterima. |
+| Visualisasi NN dan Hybrid | Kedua pilihan menampilkan Depot, tiga marker kunjungan dan urutan tur. Latar abu-abu tanpa tile sesuai [kontrak visualisasi](#28-phase-6d-visualisasi-rute-frozen). Geometri Route live nonaktif. Garis hanya menunjukkan urutan. Jarak berasal dari matriks jalan beku. |
+
+Bukti UI mendukung satu matriks dan satu hasil optimasi tersimpan. Batas persetujuan adalah sembilan POST mutasi aplikasi di luar autentikasi, satu permintaan JustRouting dan satu eksekusi solver. Tangkapan layar tidak membuktikan jumlah request aktual, jejak HTTP mentah atau autentikasi ulang dengan kata sandi. Demo fungsional ini terpisah dari [evaluasi utama 72/72](#41-results-artefak-lokal). [Batas operasi dan risiko yang diterima](34_OSRM_DISTANCE_CONTRACT.md#23-production-akademik-dengan-satu-key-justrouting)

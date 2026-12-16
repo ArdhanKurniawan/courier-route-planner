@@ -1,8 +1,9 @@
 # 34 — OSRM DISTANCE CONTRACT
 
-**Status — 2026-11-28.** Phase 3B menyediakan adapter dan penyimpanan frozen snapshot. Migration `0005` berstatus SUCCESS + VERIFIED di Testing. Generasi tetap nonaktif. Arsitektur Multi-Provider OSRM masih berupa rencana.
+**Rilis akademik — 2026-12-13.** JustRouting aktif untuk Testing dan Production akademik dengan [batas bersama dan keputusan owner di bagian 23](#23-production-akademik-dengan-satu-key-justrouting). Bagian 18–22 mempertahankan riwayat pilot dan rancangan terdahulu, termasuk batas lama serta opsi fallback yang tidak aktif pada rilis ini.
 
-**Kandidat offline — 2026-12-13.** Kebijakan rilis akademik dan batas bersama Testing/Production tercatat pada [bagian 23](#23-production-akademik-dengan-satu-key-justrouting). Bagian 18–22 mencatat rencana dan bukti historis pilot, termasuk batas dan fallback lama.
+**Status historis — 2026-11-28.** Phase 3B menyediakan adapter dan penyimpanan frozen snapshot. Migration `0005` lulus verifikasi di Testing. Saat itu generasi masih nonaktif dan Multi-Provider OSRM masih direncanakan.
+
 Keputusan: [ADR-012](04_TECH_STACK_ADRS.md#adr-012--osrm-road-network-distance-matrix-for-formal-research-benchmark), [research decisions](32_RESEARCH_DECISIONS.md).
 
 ## 1. Purpose
@@ -279,7 +280,7 @@ Setelah tersimpan, verifikasi melalui `GET /api/benchmark-cases/{caseId}/distanc
 
 ## 23. Production akademik dengan satu key JustRouting
 
-Owner memilih demo admin akademik Production dengan satu akun Free dan satu key JustRouting yang dipakai bersama Testing. Korespondensi 28 November 2026 mencakup riset S1 nonkomersial, matriks 11/26/51, penyimpanan akademik dan publikasi hasil turunan, ketentuan koordinat, serta atribusi. Korespondensi itu belum menyebut hosting Production atau pemakaian key lintas environment secara eksplisit. Keputusan owner berlaku dalam scope akademik yang sama, dengan titik sintetis atau publik non-sensitif yang telah disetujui. Tidak ada perubahan scope menjadi layanan publik atau komersial. [Ringkasan izin dan atribusi](#21-izin-akademik-just-routing-dan-rencana-pilot-11-titik)
+Owner mengaktifkan Production khusus admin untuk riset akademik nonkomersial. Testing dan Production berbagi satu key JustRouting Free di sisi server. [Izin akademik](#21-izin-akademik-just-routing-dan-rencana-pilot-11-titik) tidak secara eksplisit mengonfirmasi hosting Production atau pemakaian key lintas lingkungan. Owner menerima keterbatasan ini dalam lingkup riset yang sama. Gunakan hanya titik sintetis atau publik non-sensitif yang disetujui. Layanan routing publik dan penggunaan komersial di luar lingkup.
 
 Production default tertutup. Generation memerlukan opt-in akademik dan generation, metadata bawaan Vercel Production branch `main`, `APP_ENV=production`, `NODE_ENV=production`, serta binding database Production yang valid. Testing memakai guard Preview branch `testing` yang sudah ada. Kedua runtime aplikasi hanya memasang JustRouting. Kode dan tes historis OSRMPlus dipertahankan. Production mewajibkan `selection: { mode: "research", provider: "just-routing" }` dan `academicCoordinatesApproved: true` pada POST admin same-origin. Konfirmasi operator mencakup seluruh titik beku dan pengirimannya ke JustRouting. Aplikasi tidak mengklasifikasikan apakah koordinat merupakan data personal. Lookup UUID, hash, readback dan recovery tetap mengikuti kontrak snapshot.
 
@@ -288,20 +289,19 @@ Production default tertutup. Generation memerlukan opt-in akademik dan generatio
 | `APP_ENV` | `testing` | `production` |
 | `DATABASE_URL` | APPLICATION Testing | APPLICATION Production |
 | `AUTH_ORIGIN`, `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH`, `AUTH_SESSION_SECRET`, `AUTH_CREDENTIAL_VERSION` | Binding admin Testing | Binding admin Production terpisah |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Redis Testing yang sekarang | Redis Production terpisah |
-| `DISTANCE_MATRIX_GENERATION`, `DISTANCE_MATRIX_JUST_ROUTING_VERIFIED` | Pertahankan override; `1` hanya selama aktivasi yang disetujui | Awalnya `0` atau unset; `1` setelah approval aktivasi |
-| `DISTANCE_MATRIX_PRODUCTION_ACADEMIC` | Unset | `0` atau unset hingga approval aktivasi, kemudian `1` |
-| `DISTANCE_MATRIX_JUST_ROUTING_API_KEY` | Secret server-side untuk branch `testing` | Nilai key yang sama dalam secret Production tersendiri |
-| `DISTANCE_MATRIX_JUST_ROUTING_MAX_POINTS` | Batas pilot yang telah disetujui, maksimum 51 termasuk Depot | Maksimum 51 termasuk Depot. Gunakan cap lebih kecil untuk pilot bila disetujui. |
-| `DISTANCE_MATRIX_OSRM_SNAP_RADIUS_M` | Pertahankan override yang disetujui | `20` m setelah disetujui untuk dataset pilot |
-| `DISTANCE_MATRIX_OSRM_PLUS_VERIFIED`, `OSRM_MAP_TESTING` | `0` atau unset untuk rilis akademik | `0` atau unset |
-| `DUMMY_GENERATOR_PRODUCTION_MODE` | Tetap mengikuti perilaku Testing | `disabled` atau unset |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Satu Upstash Redis bersama | Redis yang sama dengan Testing |
+| `DISTANCE_MATRIX_GENERATION`, `DISTANCE_MATRIX_JUST_ROUTING_VERIFIED` | `1` | `1` |
+| `DISTANCE_MATRIX_PRODUCTION_ACADEMIC` | Tidak disetel | `1` khusus Production |
+| `DISTANCE_MATRIX_JUST_ROUTING_API_KEY` | Key bersama, server-side | Key bersama, server-side |
+| `DISTANCE_MATRIX_JUST_ROUTING_MAX_POINTS` | 51 termasuk Depot | Batas awal 11 termasuk Depot |
+| `DISTANCE_MATRIX_OSRM_SNAP_RADIUS_M` | 20 m | 20 m |
+| `DISTANCE_MATRIX_OSRM_PLUS_VERIFIED`, `OSRM_MAP_TESTING` | Nonaktif | Nonaktif |
+| `DUMMY_GENERATOR_PRODUCTION_MODE` | Mengikuti perilaku Testing | Nonaktif |
 
-Gunakan metadata sistem Vercel tanpa override manual. Pisahkan scope flag shared bila perlu dan pertahankan override Testing yang sudah disetujui. Redis, TiDB, konfigurasi auth, dan sesi tetap terpisah. Field provenance opsional tetap unset selama bukti versi atau extract belum tersedia.
+### Batas bersama dan risiko yang diterima
 
-Setiap environment membatasi JustRouting secara tetap ke 40 reservasi per 24 jam bergulir dan 2 per detik, dengan Redis atomik yang sudah ada. Key Redis reservasi dan cooldown dipertahankan sehingga percobaan lama yang masih ada dalam jendela ikut dihitung. Percobaan yang sudah direservasi tetap dihitung saat hasil dispatch ambigu. Tidak ada reset counter, retry, atau fallback otomatis. Bila kedua runtime memakai kebijakan ini, alokasi aplikasi total 80/24 jam dan 4/detik menyisakan nominal 20 request harian dan 1/detik dari batas akun Free 100/hari dan 5/detik. Counter terpisah hanya mencakup aplikasi. Klien lain dengan key yang sama dapat mengurangi headroom, dan respons kuota provider tetap berlaku. [Batas Free JustRouting](https://justrouting.tech/#pricing)
+- **Kuota gabungan.** Kedua lingkungan memakai penghitung reservasi atomik dan cooldown yang sama. Batas total aplikasi adalah **40 reservasi per 24 jam bergulir dan 2 per detik**. Reservasi tetap dihitung saat hasil pengiriman ambigu. Kegagalan verifikasi Redis menghentikan pengiriman. Tidak ada reset penghitung saat peralihan, retry atau fallback otomatis. Pemakaian di luar aplikasi dapat mengurangi sisa kuota provider.
+- **Identitas permintaan.** Redis mengikat pilihan mode dan provider pada pasangan Case ID dan UUID tanpa pemisahan lingkungan. Pemakaian ulang pasangan yang sama di dua lingkungan dapat menimbulkan konflik pilihan. Owner menerima risiko ini. Gunakan UUID unik untuk setiap operasi baru dan UUID asal untuk rekonsiliasi baca-saja. Otorisasi aplikasi, origin, rahasia sesi dan TiDB tetap terpisah.
+- **Deployment lama.** Bukti akses mencatat satu HTTP 403 dan 13 HTTP 302. Pengalihan tidak membuktikan pemblokiran oleh WAF pada seluruh host. Owner menerima risiko akses deployment lama dan konsumsi kuota, serta menyetujui aktivasi tanpa menunggu 24 jam. Penegakan penuh dan berlalunya interval tersebut tidak terverifikasi.
 
-1. Setelah publikasi dan Quality Gate, cocokkan daftar Deny Preview yang terbit dengan bukti privat untuk empat host yang telah diproteksi dan dua deployment lama yang pernah aktif. Screenshot editor lima host belum membuktikan seluruh daftar atau enforcement. Periksa juga kedua deployment yang belum diklasifikasi dan semua deployment dari PR atau push setelah pilot yang mungkin mewarisi flag aktif. SHA yang sama tidak membuktikan status flag. Menghapus alias tidak menutup akses langsung ke URL immutable. Pertahankan semua rule Deny permanen dan alur alias Testing yang disetujui. Blokir setiap hostname immutable dan alias lama yang masih bisa dispatch, lalu verifikasi GET aman ditolak dan Firewall Activity menunjukkan Deny. Jika perlu, batasi Deny sementara pada alias Testing hanya untuk POST generation matrix selama perpindahan.
-2. Verifikasi deployment Testing pada alias stabil menerapkan limiter 40/2 dan hanya JustRouting. Tahan aktivasi Production sampai seluruh host lama yang bisa dispatch dengan 100/5 tertutup atau nonaktif. Gunakan counter Redis Testing yang sama dan bukti konsumsi provider untuk menghitung seluruh dispatch pra-cutover. Jika bukti penggunaan tidak lengkap, biarkan generation Production nonaktif sampai kedua syarat terpenuhi, yaitu reset provider 07.00 WIB setelah dispatch terakhir yang mungkin terjadi dengan kebijakan lama dan berlalunya 24 jam sejak containment efektif terakhir. Pertahankan counter dan periksa kapasitas akun tanpa dispatch tambahan.
-3. Setelah containment dan konfigurasi terverifikasi, konfirmasi snapshot Production yang masih dapat dipilih serta RPO. Migration `0003`–`0007` memerlukan approval tersendiri. Baru setelah ledger/schema akhir terverifikasi, ajukan release PR Testing ke `main`. Anggap merge dapat memicu deploy otomatis sampai Branch Tracking dan auto-assignment terbukti. Verifikasi CI, commit dan deployment sebelum aktivasi terpisah.
-4. UAT Production memerlukan approval terpisah. Gunakan satu dataset kecil sintetis atau publik non-sensitif yang disetujui. Freeze, lakukan satu generation JustRouting, verifikasi GET independen dan hash snapshot, lalu jalankan satu Hybrid NN + 2-Opt dan buka visualisasi urutan titik. Pertahankan live Route, Dummy Generator, Save History, dan CLI import/readback nonaktif, serta Formal History/CSV khusus Testing. Results lokal tetap preliminary.
+**UAT 13 Desember 2026.** Owner menerima matriks berarah JustRouting `driving` 4×4 untuk Case #1 di Production. Detail Matrix #1 menunjukkan semua pasangan terjangkau dan jarak antartitik positif. NN dan Hybrid memakai matriks tersimpan yang sama. Geometri Route live tetap nonaktif. [Bukti penerimaan fungsional dan batas observasi](14_TESTING_QA.md#44-rilis-dan-uat-production-akademik)
