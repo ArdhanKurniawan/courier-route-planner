@@ -26,22 +26,22 @@ import BenchmarkSnapshot from "./benchmark-snapshot";
 
 const storageEvent = "crp:pending-freeze-changed";
 const pendingMessage =
-  "Hasil freeze belum pasti. Periksa hasil dengan request yang sama.";
+  "Hasil penyimpanan belum dapat dipastikan. Pilih Periksa Hasil Penyimpanan sebelum mencoba lagi.";
 const rejectionMessages: Readonly<Record<string, string>> = {
   SOURCE_CHANGED:
-    "Data Scenario berubah. Lakukan preview ulang sebelum konfirmasi.",
+    "Data Scenario telah berubah. Muat ulang pratinjau dan periksa kembali sebelum menyimpan.",
   SOURCE_INCOMPLETE:
-    "Data Scenario belum terbaca lengkap. Lakukan preview ulang.",
+    "Data Scenario belum terbaca lengkap. Muat ulang pratinjau.",
   SOURCE_INVALID:
-    "Scenario belum memenuhi syarat. Periksa Depot dan minimal satu Order.",
+    "Scenario belum memenuhi syarat. Periksa gudang dan pastikan ada minimal satu pesanan.",
   DUMMY_OPERATION_PENDING:
     "Selesaikan operasi Dummy Generator yang masih aktif.",
   FREEZE_REQUEST_CONFLICT:
-    "UUID sudah digunakan. Periksa riwayat Benchmark Case.",
+    "Permintaan ini sudah digunakan. Periksa riwayat Benchmark Case.",
   NOT_FOUND: "Scenario tidak ditemukan.",
-  INVALID_INPUT: "Identitas request Freeze tidak valid.",
+  INVALID_INPUT: "Permintaan penyimpanan tidak valid.",
   UNAUTHORIZED: "Sesi berakhir. Silakan login kembali.",
-  FORBIDDEN: "Akses Freeze ditolak.",
+  FORBIDDEN: "Anda tidak memiliki akses untuk menyimpan salinan.",
 };
 
 function listenPending(listener: () => void) {
@@ -141,7 +141,7 @@ export default function FreezePanel({ scenarioId }: { scenarioId: string }) {
       return;
     if (
       !window.confirm(
-        `Simpan snapshot immutable untuk Scenario ${snapshot.scenario.name}?`,
+        `Simpan salinan untuk Scenario “${snapshot.scenario.name}”? Salinan yang sudah tersimpan tidak dapat diubah.`,
       )
     )
       return;
@@ -159,7 +159,7 @@ export default function FreezePanel({ scenarioId }: { scenarioId: string }) {
         setPending(request);
       } catch {
         setError(
-          "Identitas untuk pemulihan tidak dapat disimpan. Freeze belum dikirim.",
+          "Data pemulihan tidak dapat disimpan. Permintaan belum dikirim.",
         );
         return;
       }
@@ -217,7 +217,7 @@ export default function FreezePanel({ scenarioId }: { scenarioId: string }) {
       }>(`/api/benchmark-cases/recovery/${request.requestId}?${query}`);
       if (data === null)
         setError(
-          "Belum ada hasil terverifikasi. Hasil kosong belum membuktikan rollback.",
+          "Hasil belum ditemukan. Ini belum berarti penyimpanan gagal. Periksa hasil kembali.",
         );
       else finish(data, request);
     } catch (failure) {
@@ -225,7 +225,7 @@ export default function FreezePanel({ scenarioId }: { scenarioId: string }) {
       if (failure instanceof BenchmarkResponseError && failure.status === 401)
         router.replace("/login");
       setError(
-        "Hasil belum dapat diverifikasi. Identitas request tetap tersimpan.",
+        "Hasil belum dapat diverifikasi. Data pemulihan tetap tersimpan.",
       );
     } finally {
       setOperation(null);
@@ -236,42 +236,42 @@ export default function FreezePanel({ scenarioId }: { scenarioId: string }) {
   const previewError =
     preview.result && "error" in preview.result ? preview.result.error : null;
   return (
-    <>
+    <div className="space-y-6 text-gray-800 dark:text-gray-100">
       <p className="text-sm text-gray-600 dark:text-gray-400">
-        Freeze menyimpan snapshot untuk penelitian. Scenario operasional tetap
-        dapat diedit.
+        Menyimpan salinan (Freeze) membuat acuan tetap untuk perhitungan rute.
+        Anda tetap dapat mengubah Scenario tanpa mengubah salinan di menu
+        Benchmark Cases.
       </p>
-      {!preview.result && <p role="status">Memuat preview…</p>}
-      {previewError && !error && (
-        <p role="alert" className="text-error-600 dark:text-error-400">
+      {!preview.result && <p role="status">Memuat pratinjau…</p>}
+      {Boolean(previewError) && !error && (
+        <p role="alert" className="text-error-700 dark:text-error-300">
           {previewError instanceof BenchmarkResponseError &&
           previewError.code &&
           Object.hasOwn(rejectionMessages, previewError.code)
             ? rejectionMessages[previewError.code]
-            : "Preview Freeze belum dapat dimuat."}
+            : "Pratinjau belum dapat dimuat. Silakan muat ulang."}
         </p>
       )}
-      {snapshot && <BenchmarkSnapshot snapshot={snapshot} />}
+      {snapshot && <BenchmarkSnapshot preview snapshot={snapshot} />}
       {raw !== undefined && raw !== null && !pending && (
         <p role="alert">
-          Penyimpanan pemulihan tidak tersedia atau rusak. Freeze belum dapat
-          dimulai.
+          Data pemulihan tidak dapat dibaca. Penyimpanan belum dapat dimulai.
         </p>
       )}
       {pending && (
         <p role="status" className="text-sm text-gray-700 dark:text-gray-300">
-          Request freeze tersimpan untuk pemulihan. Gunakan “Periksa hasil
-          freeze” sebelum mencoba lagi.
+          Ada permintaan yang belum terkonfirmasi. Pilih Periksa Hasil
+          Penyimpanan.
         </p>
       )}
       {error && (
-        <p role="alert" className="text-error-600 dark:text-error-400">
+        <p role="alert" className="text-error-700 dark:text-error-300">
           {error}
         </p>
       )}
       {saved && (
         <p role="status" className="text-success-700 dark:text-success-400">
-          Benchmark Case tersimpan.{" "}
+          Salinan berhasil disimpan.{" "}
           <Link
             className="font-medium underline"
             href={"/benchmark-cases/" + saved}
@@ -291,17 +291,16 @@ export default function FreezePanel({ scenarioId }: { scenarioId: string }) {
             preview.refresh();
           }}
         >
-          Muat ulang preview
+          Muat Ulang Pratinjau
         </Button>
         {snapshot && (
           <Button
             size="sm"
+            className="enabled:bg-brand-600 enabled:hover:bg-brand-700"
             disabled={raw !== null || requiresPreview || !!saved || !!operation}
             onClick={() => void confirmFreeze()}
           >
-            {operation === "freeze"
-              ? "Menyimpan snapshot…"
-              : "Konfirmasi Freeze"}
+            {operation === "freeze" ? "Menyimpan salinan…" : "Simpan Salinan"}
           </Button>
         )}
         {pending && (
@@ -313,7 +312,7 @@ export default function FreezePanel({ scenarioId }: { scenarioId: string }) {
           >
             {operation === "recover"
               ? "Memeriksa hasil…"
-              : "Periksa hasil freeze"}
+              : "Periksa Hasil Penyimpanan"}
           </Button>
         )}
         <Link
@@ -323,6 +322,6 @@ export default function FreezePanel({ scenarioId }: { scenarioId: string }) {
           Riwayat Benchmark Case
         </Link>
       </div>
-    </>
+    </div>
   );
 }

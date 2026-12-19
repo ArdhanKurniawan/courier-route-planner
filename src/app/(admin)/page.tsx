@@ -120,22 +120,24 @@ const steps = [
         <Link className={shortcut} href="/map">
           Map
         </Link>
-        . Jika hanya ada pilihan demo, klik <strong>Muat daftar Scenario database</strong>.
-        Pilih rencana Anda dan periksa posisi gudang serta pelanggan agar titik
-        yang keliru bisa diperbaiki sebelum data dibekukan.
+        . Jika hanya ada pilihan demo, klik{" "}
+        <strong>Muat daftar Scenario database</strong>. Pilih rencana Anda dan
+        periksa posisi gudang serta pelanggan agar titik yang keliru bisa
+        diperbaiki sebelum data dibekukan.
       </>
     ),
   },
   {
-    title: "Bekukan data dan siapkan jarak jalan",
+    title: "Simpan salinan dan siapkan jarak jalan",
     description: (
       <>
         Di{" "}
         <Link className={shortcut} href="/scenarios">
           Scenarios
         </Link>
-        , buka Preview Freeze. Periksa daftar tujuan lalu pilih Konfirmasi
-        Freeze agar salinan data tetap sama meski rencana diedit. Di{" "}
+        , pilih <strong>Tinjau &amp; Simpan Salinan</strong>. Periksa gudang dan
+        daftar tujuan lalu pilih <strong>Simpan Salinan</strong> agar salinan
+        data tetap sama meski rencana diedit. Di{" "}
         <Link className={shortcut} href="/benchmark-cases">
           Benchmark Cases
         </Link>

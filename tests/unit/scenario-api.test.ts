@@ -69,11 +69,18 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 describe("Scenario protected HTTP contracts", () => {
   it.each([401, 403, 503])(
-    "denies all five handlers on auth %i before DB acquisition",
+    "denies both list views and all mutation/detail handlers on auth %i before DB acquisition",
     async (status) => {
       boundary.status = status;
       const result = await Promise.all([
         GET(request()),
+        GET(
+          request(
+            "GET",
+            undefined,
+            "http://localhost:3000/api/scenarios?view=summary",
+          ),
+        ),
         POST(request("POST", input)),
         detail(request(), context()),
         PUT(request("PUT", input), context()),
@@ -85,11 +92,162 @@ describe("Scenario protected HTTP contracts", () => {
         status,
         status,
         status,
+        status,
       ]);
       expect(getDatabase).not.toHaveBeenCalled();
       expect(queries).toEqual([]);
     },
   );
+  it.each([
+    "view=",
+    "view=Summary",
+    "view=summary&view=summary",
+    "view=summary&limit=0",
+    "view=summary&x=1",
+  ])("rejects invalid summary query %s before SQL", async (query) => {
+    expect(
+      (
+        await GET(
+          request(
+            "GET",
+            undefined,
+            "http://localhost:3000/api/scenarios?" + query,
+          ),
+        )
+      ).status,
+    ).toBe(400);
+    expect(getDatabase).not.toHaveBeenCalled();
+  });
+
+  it("limits ids before counting only persisted headers and returns a private lossless summary", async () => {
+    const wire = scenarioWire();
+    const extra = [
+      "depot_name",
+      "depot_active",
+      "copy_count",
+      "last_frozen_at",
+    ];
+    const [first] = wire.rows;
+    replies = [
+      {
+        types: [
+          ...wire.types,
+          ...extra.map((name) => ({ name, type: "VARCHAR" })),
+        ],
+        rows: [
+          [...first, "Barat", "0", "3", "2026-12-17 19:20:01.056"],
+          ["9007199254740996", ...first.slice(1), "Utara", "1", "0", null],
+          [
+            "9007199254740997",
+            ...first.slice(1),
+            "Utara",
+            "1",
+            "1",
+            "2026-12-17 19:20:01",
+          ],
+        ],
+      },
+    ];
+    const res = await GET(
+      request(
+        "GET",
+        undefined,
+        "http://localhost:3000/api/scenarios?view=summary&after=9007199254740994&limit=2",
+      ),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(await res.json()).toEqual({
+      data: [
+        {
+          ...scenarioDtoFixture,
+          depotName: "Barat",
+          depotIsActive: false,
+          savedCopyCount: "3",
+          lastFrozenAt: "2026-12-17T19:20:01.056Z",
+        },
+        {
+          ...scenarioDtoFixture,
+          id: "9007199254740996",
+          depotName: "Utara",
+          depotIsActive: true,
+          savedCopyCount: "0",
+          lastFrozenAt: null,
+        },
+      ],
+      nextCursor: "9007199254740996",
+    });
+    expect(queries).toHaveLength(1);
+    const sql = queries[0]
+      .replaceAll("`", "")
+      .replace(/\s+/g, " ")
+      .toLowerCase();
+    expect(sql).toMatch(
+      /from \(select .*from scenarios where .*id > .*9007199254740994.*order by .*id asc limit 3\).*left join benchmark_cases on .*scenario_id.*group by/,
+    );
+    expect(sql).toContain("count(benchmark_cases.id)");
+    expect(sql).toContain("max(benchmark_cases.frozen_at)");
+    expect(sql).toMatch(/left join depots on depots.id = scenarios.depot_id/);
+    expect(sql).toContain("left join scenarios on scenarios.id = copies.id");
+    expect(sql).toContain(
+      "left join benchmark_cases on benchmark_cases.scenario_id = page.id",
+    );
+    expect(sql).toMatch(/order by scenarios.id asc$/);
+    expect(sql).toContain("depots.name as depot_name");
+    expect(sql).not.toMatch(
+      /benchmark_case_points|join orders|where .*is_active/,
+    );
+  });
+
+  it("produces an explicit empty page even when TiDB would omit rows for an empty SELECT", async () => {
+    const wire = scenarioWire();
+    const types = [
+      ...wire.types,
+      ...["depot_name", "depot_active", "copy_count", "last_frozen_at"].map(
+        (name) => ({ name, type: "VARCHAR" }),
+      ),
+    ];
+    replies = [
+      (sql: string) =>
+        /select 1 as anchor\) as guaranteed left join/i.test(sql)
+          ? { types, rows: [types.map(() => null)] }
+          : { types },
+    ];
+    const res = await GET(
+      request(
+        "GET",
+        undefined,
+        "http://localhost:3000/api/scenarios?view=summary",
+      ),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ data: [], nextCursor: null });
+    expect(queries).toHaveLength(1);
+  });
+
+  it("rejects contradictory copy metadata instead of presenting an empty history", async () => {
+    const wire = scenarioWire();
+    replies = [
+      {
+        types: [
+          ...wire.types,
+          ...["depot_name", "depot_active", "copy_count", "last_frozen_at"].map(
+            (name) => ({ name, type: "VARCHAR" }),
+          ),
+        ],
+        rows: [[...wire.rows[0], "Barat", "1", "1", null]],
+      },
+    ];
+    const res = await GET(
+      request(
+        "GET",
+        undefined,
+        "http://localhost:3000/api/scenarios?view=summary",
+      ),
+    );
+    expect(res.status).toBe(503);
+  });
+
   it("lists and reads protected no-store JSON with lossless ids and seeds", async () => {
     replies = [scenarioWire(), recordExistsReply("1"), scenarioWire()];
     const list = await GET(request());
@@ -228,7 +386,9 @@ describe("Scenario protected HTTP contracts", () => {
     ];
     const response = await detail(request(), context());
     expect(response.status).toBe(404);
-    expect(await response.json()).toMatchObject({ error: { code: "NOT_FOUND" } });
+    expect(await response.json()).toMatchObject({
+      error: { code: "NOT_FOUND" },
+    });
     expect(queries).toHaveLength(1);
     expect(queries[0]).toMatch(
       /^select cast\(exists\(select 1 from `scenarios` where /i,
@@ -243,30 +403,36 @@ describe("Scenario protected HTTP contracts", () => {
     ],
     ["missing flag metadata", { rows: [["0"]] }],
     ["transport failure", new Error("synthetic private URL")],
-  ])("returns unavailable for a Scenario existence check with %s", async (_label, reply) => {
-    replies = [reply];
-    const response = await detail(request(), context());
-    expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({
-      error: { code: "UNAVAILABLE", message: "Scenario unavailable." },
-    });
-    expect(queries).toHaveLength(1);
-    expect(queries[0]).toMatch(/^select\b/i);
-  });
+  ])(
+    "returns unavailable for a Scenario existence check with %s",
+    async (_label, reply) => {
+      replies = [reply];
+      const response = await detail(request(), context());
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({
+        error: { code: "UNAVAILABLE", message: "Scenario unavailable." },
+      });
+      expect(queries).toHaveLength(1);
+      expect(queries[0]).toMatch(/^select\b/i);
+    },
+  );
   it.each([
     ["an empty row array", { ...scenarioWire(), rows: [] }],
     ["omitted rows", { types: scenarioWire().types }],
     ["omitted column metadata", { rows: scenarioWire().rows }],
-  ])("fails closed when a positive Scenario flag is followed by %s", async (_label, reply) => {
-    replies = [recordExistsReply("1"), reply];
-    const response = await detail(request(), context());
-    expect(response.status).toBe(503);
-    expect(await response.json()).toMatchObject({
-      error: { code: "UNAVAILABLE" },
-    });
-    expect(queries).toHaveLength(2);
-    expect(queries.every((query) => /^select\b/i.test(query))).toBe(true);
-  });
+  ])(
+    "fails closed when a positive Scenario flag is followed by %s",
+    async (_label, reply) => {
+      replies = [recordExistsReply("1"), reply];
+      const response = await detail(request(), context());
+      expect(response.status).toBe(503);
+      expect(await response.json()).toMatchObject({
+        error: { code: "UNAVAILABLE" },
+      });
+      expect(queries).toHaveLength(2);
+      expect(queries.every((query) => /^select\b/i.test(query))).toBe(true);
+    },
+  );
   it("preserves missing-id responses and unknown mutation outcomes without automatic retry", async () => {
     replies = [flag("0"), { rowsAffected: 0 }];
     expect((await DELETE(request("DELETE"), context())).status).toBe(404);

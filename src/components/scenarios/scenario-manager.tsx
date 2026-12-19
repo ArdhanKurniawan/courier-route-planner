@@ -3,9 +3,33 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { DepotDTO } from "@/lib/validation/depot";
-import type { ScenarioDTO, ScenarioInput } from "@/lib/validation/scenario";
+import Badge from "@/components/ui/badge/Badge";
+import { patternLabels } from "./scenario-labels";
+import {
+  scenarioSummary,
+  type ScenarioSummary,
+  type ScenarioInput,
+} from "@/lib/validation/scenario";
 import ScenarioForm from "./scenario-form";
 
+const frozenTime = new Intl.DateTimeFormat("id-ID", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+  timeZone: "Asia/Jakarta",
+});
+const columns = [
+  "Nama Scenario",
+  "Nama Gudang",
+  "Pola Sebaran Pelanggan",
+  "Target Pelanggan",
+  "Salinan Tersimpan",
+  "Terakhir Disimpan",
+  "Tindakan",
+];
 const uncertainMessage =
   "Status perubahan belum pasti. Muat ulang daftar sebelum mencoba lagi.";
 const fieldNames = [
@@ -21,7 +45,7 @@ export default function ScenarioManager() {
   const router = useRouter(),
     lock = useRef(false),
     readBusy = useRef(true);
-  const [rows, setRows] = useState<ScenarioDTO[]>([]),
+  const [rows, setRows] = useState<ScenarioSummary[]>([]),
     [next, setNext] = useState<string | null>(null),
     [after, setAfter] = useState<string>();
   const [depots, setDepots] = useState<DepotDTO[]>([]),
@@ -29,6 +53,7 @@ export default function ScenarioManager() {
     [depotAfter, setDepotAfter] = useState<string>();
   const [revision, setRevision] = useState(0),
     [depotRevision, setDepotRevision] = useState(0);
+  const [readFailed, setReadFailed] = useState(false);
   const [loading, setLoading] = useState(true),
     [depotLoading, setDepotLoading] = useState(true),
     [depotError, setDepotError] = useState(false);
@@ -36,7 +61,11 @@ export default function ScenarioManager() {
     [uncertain, setUncertain] = useState(false);
   const [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
-    [selected, setSelected] = useState<ScenarioDTO | null>(null);
+    [selected, setSelected] = useState<ScenarioSummary | null>(null);
+  const feedback = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (error || notice) feedback.current?.focus();
+  }, [error, notice]);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   useEffect(() => {
     const controller = new AbortController();
@@ -44,8 +73,8 @@ export default function ScenarioManager() {
     async function load() {
       try {
         const response = await fetch(
-          "/api/scenarios" +
-            (after ? "?after=" + encodeURIComponent(after) : ""),
+          "/api/scenarios?view=summary" +
+            (after ? "&after=" + encodeURIComponent(after) : ""),
           {
             credentials: "same-origin",
             cache: "no-store",
@@ -66,17 +95,22 @@ export default function ScenarioManager() {
           (result.nextCursor !== null && typeof result.nextCursor !== "string")
         )
           throw new Error("Invalid list");
-        setRows(result.data);
+        setRows(scenarioSummary.array().parse(result.data));
+        setReadFailed(false);
         setNext(result.nextCursor);
         // A successful read ends the previous edit snapshot, including unknown writes.
         setSelected(null);
         setFieldErrors({});
         setUncertain(false);
       } catch {
-        if (active)
+        if (active) {
+          setRows([]);
+          setNext(null);
+          setReadFailed(true);
           setError(
-            "Daftar scenario belum dapat dimuat. Silakan coba muat ulang.",
+            "Daftar Scenario dan informasi salinan belum dapat dimuat. Silakan muat ulang.",
           );
+        }
       } finally {
         if (active) {
           readBusy.current = false;
@@ -132,10 +166,19 @@ export default function ScenarioManager() {
       controller.abort();
     };
   }, [depotAfter, depotRevision, router]);
+  useEffect(() => {
+    // Next remounts the list on navigation. Browser history can also restore a frozen page.
+    function onReturn(event: PageTransitionEvent) {
+      if (event.persisted && !lock.current && !uncertain) refresh(after);
+    }
+    window.addEventListener("pageshow", onReturn);
+    return () => window.removeEventListener("pageshow", onReturn);
+  }, [after, uncertain]);
   function refresh(cursor?: string) {
     readBusy.current = true;
     setLoading(true);
     setError("");
+    setReadFailed(false);
     setAfter(cursor);
     setRevision((value) => value + 1);
   }
@@ -188,8 +231,8 @@ export default function ScenarioManager() {
           setError(
             response.status === 409
               ? payload?.error?.code === "INVALID_DEPOT"
-                ? "Depot yang dipilih harus tersedia dan aktif."
-                : "Scenario sedang direferensikan dan tidak dapat dihapus."
+                ? "Pilih gudang yang tersedia dan aktif."
+                : "Scenario ini masih digunakan oleh pesanan atau salinan tersimpan sehingga tidak dapat dihapus."
               : response.status === 404
                 ? "Scenario tidak ditemukan. Muat ulang daftar."
                 : "Perubahan belum dapat disimpan. Periksa data atau coba lagi nanti.",
@@ -205,7 +248,13 @@ export default function ScenarioManager() {
           throw new Error("Missing receipt");
       }
       setSelected(null);
-      setNotice("Perubahan scenario tersimpan.");
+      setNotice(
+        method === "DELETE"
+          ? "Scenario berhasil dihapus."
+          : method === "POST"
+            ? "Scenario berhasil ditambahkan. Tambahkan pesanan melalui menu Orders."
+            : "Perubahan Scenario berhasil disimpan. Salinan sebelumnya tetap menggunakan data lama.",
+      );
       refresh();
       return true;
     } catch {
@@ -218,9 +267,16 @@ export default function ScenarioManager() {
     }
   }
   const action =
-    "rounded-lg border border-gray-300 px-3 py-2 text-sm disabled:opacity-50 dark:border-gray-700";
+    "inline-flex min-h-10 items-center justify-center rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-brand-500 disabled:opacity-50 dark:border-gray-600 dark:hover:bg-gray-800";
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 text-gray-800 dark:text-gray-100">
+      <div className="rounded-xl border border-brand-100 bg-brand-50 p-4 text-sm leading-6 dark:border-brand-500/30 dark:bg-brand-500/10">
+        <strong>Untuk menyiapkan rute, simpan salinan terlebih dahulu.</strong>
+        <p>
+          Pilih Tinjau &amp; Simpan Salinan untuk memeriksa gudang dan pesanan.
+          Salinan baru dibuat setelah Anda menyetujuinya.
+        </p>
+      </div>
       <div className="flex flex-wrap gap-3">
         <button
           type="button"
@@ -232,94 +288,156 @@ export default function ScenarioManager() {
         </button>
       </div>
       {error && (
-        <p role="alert" className="text-sm text-error-600 dark:text-error-400">
+        <p
+          ref={feedback}
+          tabIndex={-1}
+          role="alert"
+          className="scroll-mt-24 text-sm text-error-700 dark:text-error-300"
+        >
           {error}
         </p>
       )}
-      {notice && (
+      {notice && !error && (
         <p
+          ref={feedback}
+          tabIndex={-1}
           role="status"
-          className="text-sm text-success-600 dark:text-success-400"
+          className="scroll-mt-24 text-sm text-success-700 dark:text-success-300"
         >
           {notice}
         </p>
       )}
       {loading ? (
         <p role="status">Memuat scenario…</p>
-      ) : rows.length === 0 ? (
+      ) : readFailed ? null : rows.length === 0 ? (
         <p>Belum ada scenario.</p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+        <div className="@container">
+          <table
+            role="table"
+            className="block w-full text-left text-sm @min-[55rem]:table"
+          >
             <caption className="sr-only">Daftar scenario</caption>
-            <thead>
-              <tr>
-                {[
-                  "ID",
-                  "Nama",
-                  "Depot ID",
-                  "Pola",
-                  "Pelanggan (konfigurasi)",
-                  "Status",
-                  "Tindakan",
-                ].map((label) => (
+            <thead
+              role="rowgroup"
+              className="sr-only @min-[55rem]:not-sr-only @min-[55rem]:table-header-group"
+            >
+              <tr role="row">
+                {columns.map((label) => (
                   <th
+                    role="columnheader"
                     key={label}
                     scope="col"
-                    className="border-b border-gray-200 p-3 dark:border-gray-700"
+                    className="border-b border-gray-200 px-2 py-3 font-medium text-gray-600 dark:border-gray-700 dark:text-gray-300"
                   >
                     {label}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody>
+            <tbody
+              role="rowgroup"
+              className="grid gap-4 @min-[55rem]:table-row-group"
+            >
               {rows.map((row) => (
                 <tr
+                  role="row"
                   key={row.id}
-                  className="border-b border-gray-100 dark:border-gray-800"
+                  className="grid grid-cols-1 gap-3 rounded-xl border border-gray-200 p-4 @min-[32rem]:grid-cols-2 @min-[55rem]:table-row @min-[55rem]:border-x-0 @min-[55rem]:border-t-0 dark:border-gray-700"
                 >
-                  <td className="p-3">{row.id}</td>
-                  <td className="p-3">{row.name}</td>
-                  <td className="p-3">{row.depotId}</td>
-                  <td className="p-3">{row.distributionPattern}</td>
-                  <td className="p-3">{row.customerCount}</td>
-                  <td className="p-3">{row.status}</td>
-                  <td className="flex flex-wrap gap-2 p-3">
-                    {row.status === "draft" && (
-                      <Link
-                        href={"/scenarios/" + row.id + "/freeze"}
-                        aria-label={"Preview Freeze " + row.name}
+                  {[
+                    <span key="name" className="font-semibold">
+                      {row.name}
+                      <span className="block text-xs font-normal text-gray-600 dark:text-gray-400">
+                        ID {row.id}
+                      </span>
+                    </span>,
+                    <span key="depot">
+                      {row.depotName}
+                      {!row.depotIsActive && (
+                        <span className="block text-xs font-medium text-warning-800 dark:text-warning-300">
+                          Nonaktif
+                        </span>
+                      )}
+                    </span>,
+                    patternLabels[row.distributionPattern],
+                    row.customerCount,
+                    <Badge
+                      key="copies"
+                      size="sm"
+                      color={row.savedCopyCount === "0" ? "light" : "success"}
+                    >
+                      {row.savedCopyCount === "0" ? (
+                        "Belum ada"
+                      ) : (
+                        <span className="text-success-800 dark:text-success-300">
+                          {row.savedCopyCount} salinan
+                        </span>
+                      )}
+                    </Badge>,
+                    row.lastFrozenAt ? (
+                      <time key="time" dateTime={row.lastFrozenAt}>
+                        {frozenTime.format(new Date(row.lastFrozenAt))} WIB
+                      </time>
+                    ) : (
+                      "—"
+                    ),
+                  ].map((value, i) => (
+                    <td
+                      role="cell"
+                      key={columns[i]}
+                      className="min-w-0 [overflow-wrap:anywhere] @min-[55rem]:px-2 @min-[55rem]:py-4"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="block text-xs text-gray-600 @min-[55rem]:hidden dark:text-gray-400"
+                      >
+                        {columns[i]}
+                      </span>
+                      <div>{value}</div>
+                    </td>
+                  ))}
+                  <td role="cell" className="col-span-full @min-[55rem]:py-3">
+                    <div className="flex flex-wrap gap-2 @min-[55rem]:w-48">
+                      {row.status === "draft" && (
+                        <Link
+                          href={"/scenarios/" + row.id + "/freeze"}
+                          aria-label={"Tinjau & Simpan Salinan " + row.name}
+                          className="inline-flex min-h-10 w-full items-center justify-center rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+                        >
+                          Tinjau &amp; Simpan Salinan
+                        </Link>
+                      )}
+                      <button
+                        type="button"
+                        aria-label={"Ubah " + row.name}
+                        disabled={pending || uncertain}
+                        onClick={() => {
+                          setSelected(row);
+                          setError("");
+                          setFieldErrors({});
+                        }}
                         className={action}
                       >
-                        Preview Freeze
-                      </Link>
-                    )}
-                    <button
-                      type="button"
-                      aria-label={"Edit " + row.name}
-                      disabled={pending || uncertain}
-                      onClick={() => {
-                        setSelected(row);
-                        setError("");
-                        setFieldErrors({});
-                      }}
-                      className={action}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={"Hapus " + row.name}
-                      disabled={pending || uncertain}
-                      onClick={() => {
-                        if (window.confirm("Hapus scenario ini?"))
-                          void mutate("DELETE", row.id);
-                      }}
-                      className={action}
-                    >
-                      Hapus
-                    </button>
+                        Ubah
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={"Hapus " + row.name}
+                        disabled={pending || uncertain}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              `Hapus Scenario “${row.name}”? Tindakan ini tidak dapat dibatalkan.`,
+                            )
+                          )
+                            void mutate("DELETE", row.id);
+                        }}
+                        className={action}
+                      >
+                        Hapus
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -327,7 +445,14 @@ export default function ScenarioManager() {
           </table>
         </div>
       )}
-      <div className="flex gap-3">
+      <p className="text-sm leading-6 text-gray-600 dark:text-gray-300">
+        Target Pelanggan adalah jumlah yang direncanakan. Jumlah pesanan dapat
+        berbeda. Salinan Tersimpan menghitung Benchmark Case yang berhasil
+        disimpan. Terakhir Disimpan menunjukkan waktu pembuatan salinan terbaru.
+        Perubahan rencana setelah itu tidak ikut tersimpan dalam salinan
+        tersebut.
+      </p>
+      <div className="flex flex-wrap gap-3">
         <button
           type="button"
           disabled={loading || pending || !after}
@@ -345,14 +470,18 @@ export default function ScenarioManager() {
           Berikutnya
         </button>
       </div>
-      <div className="flex flex-wrap gap-3" aria-label="Paginasi pilihan depot">
+      <div
+        className="flex flex-wrap gap-3"
+        role="group"
+        aria-label="Paginasi pilihan gudang"
+      >
         <button
           type="button"
           disabled={pending || depotLoading}
           onClick={() => refreshDepots(depotAfter)}
           className={action}
         >
-          Muat ulang pilihan depot
+          Muat ulang pilihan gudang
         </button>
         <button
           type="button"
@@ -360,7 +489,7 @@ export default function ScenarioManager() {
           onClick={() => refreshDepots()}
           className={action}
         >
-          Depot halaman pertama
+          Gudang halaman pertama
         </button>
         <button
           type="button"
@@ -368,14 +497,14 @@ export default function ScenarioManager() {
           onClick={() => depotNext && refreshDepots(depotNext)}
           className={action}
         >
-          Depot berikutnya
+          Gudang berikutnya
         </button>
       </div>
       <ScenarioForm
         key={selected?.id ?? "new"}
         initial={selected}
         pending={pending}
-        blocked={uncertain || loading}
+        blocked={uncertain || loading || readFailed}
         depots={depots}
         depotLoading={depotLoading}
         depotError={depotError}

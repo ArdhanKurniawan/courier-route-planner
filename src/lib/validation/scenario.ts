@@ -90,7 +90,45 @@ export class ScenarioError extends Error {
   }
 }
 export const parseScenarioId = parseDepotId;
-export const parseScenarioQuery = parseDepotQuery;
+export function parseScenarioQuery(params: URLSearchParams) {
+  const views = params.getAll("view");
+  if (!views.length) return parseDepotQuery(params);
+  if (views.length !== 1 || views[0] !== "summary")
+    throw new Error("Invalid view.");
+  const page = new URLSearchParams(params);
+  page.delete("view");
+  return { ...parseDepotQuery(page), view: "summary" as const };
+}
+
+function consistentHistory({
+  savedCopyCount,
+  lastFrozenAt,
+}: {
+  savedCopyCount: string;
+  lastFrozenAt: string | null;
+}) {
+  return (savedCopyCount === "0") === (lastFrozenAt === null);
+}
+export const copySummary = z
+  .strictObject({
+    depotName: z.string().trim().min(1),
+    depotIsActive: z.boolean(),
+    savedCopyCount: z.string().regex(/^(?:0|[1-9]\d*)$/u),
+    lastFrozenAt: z.iso.datetime().nullable(),
+  })
+  .refine(consistentHistory);
+
+export const scenarioSummary = input
+  .safeExtend({
+    id: depotId,
+    status: z.literal("draft"),
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime(),
+    ...copySummary.shape,
+  })
+  .refine(consistentHistory);
+export type ScenarioSummary = z.infer<typeof scenarioSummary>;
+
 export function parseScenarioInput(raw: unknown): ScenarioInput {
   return input.parse(raw);
 }

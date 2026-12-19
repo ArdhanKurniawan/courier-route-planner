@@ -16,7 +16,12 @@ export async function GET(request: Request) {
   return runScenarioRequest(async () => {
     await requireAdmin();
     const query = scenarioQuery(request);
-    return privateJson(await scenarioService().listScenarios(query));
+    const service = scenarioService();
+    return privateJson(
+      "view" in query
+        ? await service.listScenarioSummaries(query)
+        : await service.listScenarios(query),
+    );
   });
 }
 export async function POST(request: Request) {
