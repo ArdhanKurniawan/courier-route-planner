@@ -1,5 +1,6 @@
 "use client";
 
+import ScrollableTable from "@/components/common/scrollable-table";
 import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
 import ComponentCard from "@/components/common/ComponentCard";
@@ -40,7 +41,7 @@ function ExperimentPreview({ entry }: { entry: FormalHistory }) {
       </p>
       {entry.status !== "complete" && <p className="text-sm">Ringkasan atau slot eksekusi belum lengkap. Total aktual menghitung hasil yang tercatat.</p>}
       {entry.tailBytes > 0 && <p className="text-sm">Baris terakhir terpotong ({entry.tailBytes} byte). Isinya belum memiliki outcome yang bisa dibaca.</p>}
-      <div className="overflow-x-auto">
+      <ScrollableTable label="Ringkasan eksperimen">
         <table className="w-full whitespace-nowrap text-sm">
           <caption className="sr-only">Ringkasan attempt berdasarkan peran</caption>
           <thead className="bg-gray-50 dark:bg-gray-900"><tr>{["Kelompok", "Direncanakan", "Aktual", "Berhasil", "Gagal", "Belum lengkap"].map((title) => <th className={cell} key={title} scope="col">{title}</th>)}</tr></thead>
@@ -52,7 +53,7 @@ function ExperimentPreview({ entry }: { entry: FormalHistory }) {
             <tr className="font-semibold"><th className={cell} scope="row">Total</th>{[entry.counts.planned, entry.counts.actual, entry.counts.succeeded, entry.counts.failed, entry.counts.incomplete].map((count, index) => <td className={cell} key={index}>{count}</td>)}</tr>
           </tbody>
         </table>
-      </div>
+      </ScrollableTable>
       <details className="rounded-lg border border-gray-200 p-3 text-sm dark:border-gray-800">
         <summary className="cursor-pointer font-medium">Lingkungan dan timer yang dilaporkan runner</summary>
         <dl className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -71,7 +72,7 @@ function ExperimentPreview({ entry }: { entry: FormalHistory }) {
         </select>
       </label>
       {!attempts.some(({ result }) => result !== null) && <p className="text-sm">Belum ada metrik rute yang tercatat untuk dataset ini.</p>}
-      <div className="overflow-x-auto">
+      <ScrollableTable label="Daftar percobaan">
         <table className="w-full whitespace-nowrap text-sm">
           <caption className="sr-only">Rincian attempt dataset terpilih</caption>
           <thead className="bg-gray-50 dark:bg-gray-900"><tr>{["Urutan", "Peran", "Status", "NN (m)", "Hybrid (m)", "Hemat (m)", "Perbaikan (%)", "Waktu (ms)", "Alasan"].map((title) => <th className={cell} key={title} scope="col">{title}</th>)}</tr></thead>
@@ -87,7 +88,7 @@ function ExperimentPreview({ entry }: { entry: FormalHistory }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollableTable>
       {attempts.length > pageSize && <div className="flex flex-wrap items-center gap-2 text-sm">
         <button type="button" className={formControl} disabled={page === 0} onClick={() => setPage(page - 1)}>Sebelumnya</button>
         <span>{page + 1} / {Math.ceil(attempts.length / pageSize)}</span>

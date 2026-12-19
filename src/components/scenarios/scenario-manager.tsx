@@ -267,7 +267,7 @@ export default function ScenarioManager() {
     }
   }
   const action =
-    "inline-flex min-h-10 items-center justify-center rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-brand-500 disabled:opacity-50 dark:border-gray-600 dark:hover:bg-gray-800";
+    "inline-flex min-h-10 items-center justify-center rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-focus-ring disabled:opacity-50 dark:border-gray-600 dark:hover:bg-gray-800";
   return (
     <div className="space-y-5 text-gray-800 dark:text-gray-100">
       <div className="rounded-xl border border-brand-100 bg-brand-50 p-4 text-sm leading-6 dark:border-brand-500/30 dark:bg-brand-500/10">
@@ -403,7 +403,7 @@ export default function ScenarioManager() {
                         <Link
                           href={"/scenarios/" + row.id + "/freeze"}
                           aria-label={"Tinjau & Simpan Salinan " + row.name}
-                          className="inline-flex min-h-10 w-full items-center justify-center rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+                          className="inline-flex min-h-10 w-full items-center justify-center rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
                         >
                           Tinjau &amp; Simpan Salinan
                         </Link>

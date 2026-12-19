@@ -22,7 +22,7 @@ import OptimizationResult from "./optimization-result";
 const description = "text-sm text-gray-600 dark:text-gray-400";
 const alert = "text-sm text-error-600 dark:text-error-400";
 const selectStyle =
-  "min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 focus-visible:outline-2 focus-visible:outline-brand-500 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900 dark:text-white";
+  "min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 focus-visible:outline-2 focus-visible:outline-focus-ring disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900 dark:text-white";
 const linkStyle = "font-medium text-brand-600 underline dark:text-brand-400";
 const sha256 = /^[a-f0-9]{64}$/u;
 

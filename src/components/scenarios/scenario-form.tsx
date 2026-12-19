@@ -111,7 +111,7 @@ export default function ScenarioForm({
     }
   }
   const field =
-    "w-full scroll-mt-24 rounded-lg border border-gray-300 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-brand-500 dark:border-gray-600 dark:bg-gray-900";
+    "w-full scroll-mt-24 rounded-lg border border-gray-300 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-focus-ring dark:border-gray-600 dark:bg-gray-900";
   return (
     <form
       aria-label="Form scenario"

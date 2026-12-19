@@ -86,6 +86,9 @@ describe("Order admin UI", () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     view();
     await choose();
+    const tableRegion = screen.getByRole("region", { name: "Daftar Order" });
+    expect(tableRegion).toHaveAttribute("tabindex", "0");
+    expect(tableRegion).toContainElement(screen.getByRole("table"));
     fireEvent.click(screen.getByRole("button", { name: "Hapus QA-001" }));
     expect(
       await screen.findByText(

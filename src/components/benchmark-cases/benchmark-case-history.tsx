@@ -1,5 +1,6 @@
 "use client";
 
+import ScrollableTable from "@/components/common/scrollable-table";
 import Link from "next/link";
 import { useState } from "react";
 import Button from "@/components/ui/button/Button";
@@ -28,7 +29,7 @@ export default function BenchmarkCaseHistory() {
         (page.data.length === 0 ? (
           <p>Belum ada Benchmark Case.</p>
         ) : (
-          <div className="overflow-x-auto">
+          <ScrollableTable label="Riwayat Benchmark Case">
             <table className="w-full text-left text-sm">
               <caption className="sr-only">Riwayat Benchmark Case</caption>
               <thead className="border-b border-gray-200 dark:border-gray-700">
@@ -77,7 +78,7 @@ export default function BenchmarkCaseHistory() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollableTable>
         ))}
       <div className="flex flex-wrap gap-2">
         <Button

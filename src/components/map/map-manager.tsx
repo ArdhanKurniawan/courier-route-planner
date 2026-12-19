@@ -377,7 +377,7 @@ export default function MapManager({
         </label>
         <select
           id="map-scenario"
-          className="min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 focus:outline-2 focus:outline-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
+          className="min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 focus:outline-2 focus:outline-focus-ring dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
           value={activeId}
           onChange={(event) => {
             const id = event.currentTarget.value;

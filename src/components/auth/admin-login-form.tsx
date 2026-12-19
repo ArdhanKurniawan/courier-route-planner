@@ -46,7 +46,7 @@ export default function AdminLoginForm() {
     }
   }
   const field =
-    "w-full rounded-lg border border-gray-300 bg-transparent px-3 py-2 dark:border-gray-700";
+    "admin-field";
   return (
     <form aria-label="Login admin" onSubmit={submit} className="space-y-5">
       <div>
@@ -82,7 +82,7 @@ export default function AdminLoginForm() {
         />
       </div>
       {error && (
-        <p role="alert" className="text-sm text-error-600 dark:text-error-400">
+        <p role="alert" className="text-sm text-danger-content">
           {error}
         </p>
       )}
