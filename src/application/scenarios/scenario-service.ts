@@ -45,6 +45,18 @@ export function createScenarioService(
           nextCursor: rows.length > query.limit ? data.at(-1)!.id : null,
         };
       }),
+    listScenarioSummaries: ({ after, limit }: ScenarioListQuery) =>
+      read(async () => {
+        const rows = await repo.listSummaries({ after, limit: limit + 1 });
+        const data = rows.slice(0, limit).map(({ scenario, summary }) => ({
+          ...serializeScenario(scenario),
+          ...summary,
+        }));
+        return {
+          data,
+          nextCursor: rows.length > limit ? data.at(-1)!.id : null,
+        };
+      }),
     getScenario: (id: bigint) =>
       read(async () => {
         const row = await repo.findById(id, { confirmAbsence: true });

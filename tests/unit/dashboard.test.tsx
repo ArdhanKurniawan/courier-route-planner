@@ -57,9 +57,11 @@ describe("route planner dashboard", () => {
       ],
     ]);
     expect(steps[1]).toHaveTextContent(/gudang aktif/i);
-    expect(steps[3]).toHaveTextContent(/jika.*demo.*Muat daftar Scenario database/i);
+    expect(steps[3]).toHaveTextContent(
+      /jika.*demo.*Muat daftar Scenario database/i,
+    );
     expect(steps[4]).toHaveTextContent(
-      /Preview Freeze.*Konfirmasi Freeze.*Distance Matrix/i,
+      /Tinjau & Simpan Salinan.*Simpan Salinan.*Distance Matrix/i,
     );
     expect(steps[5]).toHaveTextContent(
       /NN.*Hybrid NN \+ 2-Opt.*matriks.*yang sama/i,

@@ -3,11 +3,12 @@ import { and, asc, eq, exists, gt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDatabase, type createDatabase } from "@/db/client";
 import { readRecordExists } from "@/db/repositories/read-record-exists";
-import { depots, orders, scenarios } from "@/db/schema";
+import { benchmarkCases, depots, orders, scenarios } from "@/db/schema";
 import {
   ScenarioError,
   parseScenarioId,
   scenarioRow,
+  copySummary,
 } from "@/lib/validation/scenario";
 
 export type ScenarioRow = z.infer<typeof scenarioRow>;
@@ -15,6 +16,12 @@ export type ScenarioWrite = Omit<ScenarioRow, "id">;
 export type ScenarioUpdate = Omit<ScenarioWrite, "createdAt" | "status">;
 export type ScenarioRepository = {
   list: (query: { after?: bigint; limit: number }) => Promise<ScenarioRow[]>;
+  listSummaries: (query: {
+    after?: bigint;
+    limit: number;
+  }) => Promise<
+    { scenario: ScenarioRow; summary: z.infer<typeof copySummary> }[]
+  >;
   findById: (
     id: bigint,
     options?: { confirmAbsence: true },
@@ -120,6 +127,74 @@ export function createScenarioRepository(
             .limit(query.limit),
         ),
       ),
+    listSummaries: (query) =>
+      read(async (db) => {
+        // Bound the aggregation to the cursor page (including its lookahead).
+        const page = db
+          .select({ id: scenarios.id })
+          .from(scenarios)
+          .where(
+            query.after === undefined
+              ? undefined
+              : gt(scenarios.id, query.after),
+          )
+          .orderBy(asc(scenarios.id))
+          .limit(query.limit)
+          .as("page");
+        const copies = db
+          .select({
+            id: page.id,
+            count: sql<string>`CAST(COUNT(${benchmarkCases.id}) AS CHAR)`.as(
+              "copy_count",
+            ),
+            latest: sql<
+              string | null
+            >`CAST(MAX(${benchmarkCases.frozenAt}) AS CHAR)`.as(
+              "last_frozen_at",
+            ),
+          })
+          .from(page)
+          .leftJoin(benchmarkCases, eq(benchmarkCases.scenarioId, page.id))
+          .groupBy(page.id)
+          .as("copies");
+        const rows = await db
+          .select({
+            ...projection,
+            // TiDB HTTP requires unique column names, including the two names.
+            depotName: sql<string>`${depots.name}`.as("depot_name"),
+            active: sql<string>`CAST(${depots.isActive} AS CHAR)`.as(
+              "depot_active",
+            ),
+            savedCopyCount: copies.count,
+            latest: copies.latest,
+          })
+          // TiDB HTTP can omit rows for an empty SELECT. An empty page must
+          // have exactly one all-null row, distinct from missing/malformed data.
+          .from(sql`(select 1 as anchor) as guaranteed`)
+          .leftJoin(copies, sql`1 = 1`)
+          .leftJoin(scenarios, eq(scenarios.id, copies.id))
+          .leftJoin(depots, eq(depots.id, scenarios.depotId))
+          .orderBy(asc(scenarios.id));
+        if (!rows.length) throw new ScenarioError("UNAVAILABLE");
+        if (
+          rows.length === 1 &&
+          Object.values(rows[0]).every((value) => value === null)
+        )
+          return [];
+        return rows.map(
+          ({ depotName, active, savedCopyCount, latest, ...row }) => ({
+            scenario: scenarioRow.parse(row),
+            summary: copySummary.parse({
+              depotName,
+              depotIsActive: z.enum(["0", "1"]).parse(active) === "1",
+              savedCopyCount,
+              // DATETIME(3) is written in UTC by Benchmark Case persistence.
+              lastFrozenAt:
+                latest === null ? null : latest.replace(" ", "T") + "Z",
+            }),
+          }),
+        );
+      }),
     findById: (id, options) =>
       read(async (db) => {
         const scope = eq(scenarios.id, id);

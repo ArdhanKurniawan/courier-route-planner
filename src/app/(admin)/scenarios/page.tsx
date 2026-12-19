@@ -27,7 +27,10 @@ export default async function ScenarioPage() {
   return (
     <>
       <PageBreadcrumb pageTitle="Scenario" />
-      <ComponentCard title="Pengelolaan Scenario">
+      <ComponentCard
+        title="Kelola Scenario Pengiriman"
+        desc="Scenario adalah rencana pengiriman dari satu gudang ke sejumlah tujuan. Buat rencana di sini, lalu tambahkan pesanan melalui menu Orders."
+      >
         <ScenarioManager />
       </ComponentCard>
     </>

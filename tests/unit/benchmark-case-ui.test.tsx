@@ -69,17 +69,19 @@ afterEach(() => {
 });
 
 async function ready() {
-  return screen.findByRole("button", { name: "Konfirmasi Freeze" });
+  return screen.findByRole("button", { name: "Simpan Salinan" });
 }
 
 describe("Scenario Freeze", () => {
   it("previews read-only and displays the configured/actual mismatch and frozen node order", async () => {
     fetcher.mockImplementationOnce(async () => data(preview));
     render(<FreezePanel scenarioId={scenarioId} />);
-    expect(screen.getByText("Memuat preview…")).toBeInTheDocument();
+    expect(screen.getByText("Memuat pratinjau…")).toBeInTheDocument();
     await ready();
     expect(
-      screen.getByText(/jumlah pelanggan konfigurasi berbeda/i),
+      screen.getByText(
+        /1 pesanan.*lebih sedikit.*target 5.*seluruh 1 pesanan/i,
+      ),
     ).toBeInTheDocument();
     const nodes = within(
       screen.getByRole("table", { name: "Urutan node snapshot" }),
@@ -88,6 +90,28 @@ describe("Scenario Freeze", () => {
     expect(depot).toHaveTextContent(/0.*Snapshot Depot/);
     expect(order).toHaveTextContent(/1.*Snapshot Customer/);
     expect(screen.getByText(inputHash)).toBeInTheDocument();
+    expect(postCalls()).toHaveLength(0);
+  });
+
+  it("explains that orders above target are all included without saving", async () => {
+    fetcher.mockImplementationOnce(async () =>
+      data({ ...preview, configuredCustomerCount: 0 }),
+    );
+    render(<FreezePanel scenarioId={scenarioId} />);
+    await ready();
+    expect(
+      screen.getByText(/1 pesanan.*lebih banyak.*target 0.*seluruh 1 pesanan/i),
+    ).toBeVisible();
+    expect(postCalls()).toHaveLength(0);
+  });
+
+  it("blocks saving on preview failure", async () => {
+    fetcher.mockImplementationOnce(async () => reject("UNAVAILABLE", 503));
+    render(<FreezePanel scenarioId={scenarioId} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /pratinjau belum dapat dimuat/i,
+    );
+    expect(screen.queryByRole("button", { name: "Simpan Salinan" })).toBeNull();
     expect(postCalls()).toHaveLength(0);
   });
 
@@ -131,12 +155,14 @@ describe("Scenario Freeze", () => {
     render(<FreezePanel scenarioId={scenarioId} />);
     fireEvent.click(await ready());
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      /preview ulang/i,
+      /muat ulang pratinjau/i,
     );
     expect(
-      screen.getByRole("button", { name: "Konfirmasi Freeze" }),
+      screen.getByRole("button", { name: "Simpan Salinan" }),
     ).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "Muat ulang preview" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Muat Ulang Pratinjau" }),
+    );
     expect(await screen.findByText("c".repeat(64))).toBeInTheDocument();
     expect(await ready()).toBeEnabled();
     expect(postCalls()).toHaveLength(1);
@@ -162,10 +188,10 @@ describe("Scenario Freeze", () => {
     await act(async () => finish(data(committed)));
 
     expect(
-      screen.getByRole("button", { name: "Konfirmasi Freeze" }),
+      screen.getByRole("button", { name: "Simpan Salinan" }),
     ).toBeDisabled();
     fireEvent.click(
-      screen.getByRole("button", { name: "Periksa hasil freeze" }),
+      screen.getByRole("button", { name: "Periksa Hasil Penyimpanan" }),
     );
     await screen.findByRole("link", { name: "Lihat Benchmark Case" });
     expect(postCalls()).toHaveLength(1);
@@ -179,7 +205,7 @@ describe("Scenario Freeze", () => {
     render(<FreezePanel scenarioId={scenarioId} />);
     fireEvent.click(await ready());
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      /freeze belum dikirim/i,
+      /permintaan belum dikirim/i,
     );
     expect(postCalls()).toHaveLength(0);
   });
@@ -193,7 +219,7 @@ describe("Scenario Freeze", () => {
     render(<FreezePanel scenarioId={scenarioId} />);
     fireEvent.click(await ready());
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      /uuid sudah digunakan/i,
+      /permintaan ini sudah digunakan/i,
     );
     expect(
       screen.queryByRole("link", { name: "Lihat Benchmark Case" }),
@@ -213,23 +239,23 @@ describe("Scenario Freeze", () => {
       const { unmount } = render(<FreezePanel scenarioId={scenarioId} />);
       fireEvent.click(await ready());
       expect(await screen.findByRole("alert")).toHaveTextContent(
-        /hasil freeze belum pasti/i,
+        /hasil penyimpanan belum dapat dipastikan/i,
       );
       expect(window.sessionStorage.length).toBe(1);
       unmount();
       render(<FreezePanel scenarioId={scenarioId} />);
       await ready();
       fireEvent.click(
-        screen.getByRole("button", { name: "Periksa hasil freeze" }),
+        screen.getByRole("button", { name: "Periksa Hasil Penyimpanan" }),
       );
       expect(await screen.findByRole("alert")).toHaveTextContent(
-        /belum membuktikan rollback/i,
+        /belum berarti penyimpanan gagal/i,
       );
       expect(
-        screen.getByRole("button", { name: "Konfirmasi Freeze" }),
+        screen.getByRole("button", { name: "Simpan Salinan" }),
       ).toBeDisabled();
       fireEvent.click(
-        screen.getByRole("button", { name: "Periksa hasil freeze" }),
+        screen.getByRole("button", { name: "Periksa Hasil Penyimpanan" }),
       );
       await screen.findByRole("link", { name: "Lihat Benchmark Case" });
       expect(postCalls()).toHaveLength(1);
@@ -273,7 +299,11 @@ describe("Benchmark Case history and detail", () => {
       )
       .mockImplementationOnce(async () => data(committed))
       .mockImplementationOnce(async () =>
-        Response.json({ data: [], nextCursor: null, generationAvailable: false }),
+        Response.json({
+          data: [],
+          nextCursor: null,
+          generationAvailable: false,
+        }),
       );
     const { unmount } = render(<BenchmarkCaseHistory />);
     expect(
@@ -283,7 +313,9 @@ describe("Benchmark Case history and detail", () => {
     render(<BenchmarkCaseDetail caseId={caseId} />);
     expect(await screen.findByText(/FK RESTRICT/)).toBeInTheDocument();
     expect(screen.getByText("Snapshot Customer")).toBeInTheDocument();
-    expect(await screen.findByText("Belum ada distance matrix.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Belum ada distance matrix."),
+    ).toBeInTheDocument();
     expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
       "/api/benchmark-cases",
       "/api/benchmark-cases/" + caseId,
