@@ -73,7 +73,7 @@ function FrozenMap({ view }: { view: OptimizationVisualization }) {
             type="button"
             aria-pressed={kind === option}
             onClick={() => select(option)}
-            className="min-h-11 rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-700 focus-visible:outline-2 focus-visible:outline-brand-500 aria-pressed:border-brand-500 aria-pressed:bg-brand-50 aria-pressed:text-brand-700 dark:border-gray-700 dark:text-gray-300 dark:aria-pressed:bg-brand-950 dark:aria-pressed:text-brand-300"
+            className="min-h-11 rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-700 focus-visible:outline-2 focus-visible:outline-focus-ring aria-pressed:border-brand-500 aria-pressed:bg-brand-50 aria-pressed:text-brand-700 dark:border-gray-700 dark:text-gray-300 dark:aria-pressed:bg-brand-950 dark:aria-pressed:text-brand-300"
           >
             {routeLabels[option]}
           </button>

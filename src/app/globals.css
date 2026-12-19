@@ -2,6 +2,15 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@theme inline {
+  --color-content: var(--app-content);
+  --color-muted-content: var(--app-muted-content);
+  --color-control-border: var(--app-control-border);
+  --color-focus-ring: var(--app-focus-ring);
+  --color-danger-content: var(--app-danger-content);
+  --color-success-content: var(--app-success-content);
+}
+
 @theme {
   --font-*: initial;
   --font-outfit: Outfit, sans-serif;
@@ -176,6 +185,26 @@
   color utility to any element that depends on these defaults.
 */
 @layer base {
+  :root {
+    color-scheme: light;
+    --app-content: var(--color-gray-900);
+    --app-muted-content: var(--color-gray-600);
+    --app-control-border: var(--color-gray-500);
+    --app-focus-ring: var(--color-brand-600);
+    --app-danger-content: var(--color-error-700);
+    --app-success-content: var(--color-success-700);
+  }
+
+  :root.dark {
+    color-scheme: dark;
+    --app-content: var(--color-gray-100);
+    --app-muted-content: var(--color-gray-300);
+    --app-control-border: var(--color-gray-400);
+    --app-focus-ring: var(--color-brand-300);
+    --app-danger-content: var(--color-error-400);
+    --app-success-content: var(--color-success-400);
+  }
+
   *,
   ::after,
   ::before,
@@ -190,8 +219,26 @@
   }
 
   body {
-    @apply relative z-1 bg-gray-50 font-outfit font-normal;
+    @apply relative z-1 bg-gray-50 font-outfit font-normal text-content;
   }
+
+  :focus-visible {
+    outline: 2px solid var(--app-focus-ring);
+    outline-offset: 2px;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--app-muted-content);
+  }
+}
+
+@utility admin-field {
+  @apply min-h-11 w-full rounded-lg border border-control-border bg-transparent px-3 py-2 text-content;
+}
+
+@utility admin-secondary-action {
+  @apply inline-flex min-h-11 items-center justify-center rounded-lg border border-control-border px-3 py-2 text-sm text-content enabled:hover:bg-gray-100 disabled:opacity-50 dark:enabled:hover:bg-gray-800;
 }
 
 @utility menu-item {

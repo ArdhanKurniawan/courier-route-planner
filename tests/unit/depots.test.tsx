@@ -29,6 +29,9 @@ describe("Depot admin UI", () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     render(<DepotManager />);
     await screen.findByText("Fixture Depot");
+    const tableRegion = screen.getByRole("region", { name: "Daftar depot" });
+    expect(tableRegion).toHaveAttribute("tabindex", "0");
+    expect(tableRegion).toContainElement(screen.getByRole("table"));
     fireEvent.click(
       screen.getByRole("button", { name: "Hapus Fixture Depot" }),
     );

@@ -58,7 +58,7 @@ function MatrixHistory({
       role="region"
       aria-label="Riwayat distance matrix"
       tabIndex={0}
-      className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-brand-500"
+      className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-focus-ring"
     >
       <Table className="text-left text-sm">
         <caption className="sr-only">Riwayat distance matrix</caption>
@@ -257,7 +257,7 @@ export default function DistanceMatrixPanel({
           <select
             id="distance-matrix-mode"
             aria-describedby="distance-matrix-mode-help"
-            className="min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-brand-500 disabled:opacity-60 dark:border-gray-700 dark:bg-gray-900"
+            className="min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-focus-ring disabled:opacity-60 dark:border-gray-700 dark:bg-gray-900"
             disabled={!!generation.operation || generation.pending}
             value={displayedProvider ?? "operational"}
             onChange={(event) => {
@@ -342,7 +342,7 @@ export default function DistanceMatrixPanel({
           tabIndex={-1}
           role="region"
           aria-label="Detail snapshot distance matrix"
-          className="space-y-3 rounded-xl focus-visible:outline-2 focus-visible:outline-brand-500"
+          className="space-y-3 rounded-xl focus-visible:outline-2 focus-visible:outline-focus-ring"
         >
           {"snapshot" in selection ? (
             <>

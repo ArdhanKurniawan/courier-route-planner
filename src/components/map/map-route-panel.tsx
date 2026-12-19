@@ -57,7 +57,7 @@ export function MapRoutePanel({
               id="map-route-mode"
               value={mode}
               onChange={(event) => onModeChange(event.currentTarget.value === "osrm" ? "osrm" : "haversine")}
-              className="min-h-11 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 focus:outline-2 focus:outline-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
+              className="min-h-11 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 focus:outline-2 focus:outline-focus-ring dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
             >
               <option value="haversine">Garis Lurus (Haversine)</option>
               <option value="osrm">Jarak Jalan (OSRM)</option>
@@ -68,14 +68,14 @@ export function MapRoutePanel({
           type="button"
           disabled={orderCount === 0 || tooManyOrders || loading}
           onClick={optimize}
-          className="min-h-11 rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:opacity-50"
+          className="min-h-11 rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:opacity-50"
         >
           Optimasi Rute (NN + 2-Opt)
         </button>
         <button
           type="button"
           onClick={reload}
-          className="min-h-11 rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+          className="min-h-11 rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
         >
           Muat ulang data peta
         </button>
@@ -130,7 +130,7 @@ export function MapRoutePanel({
             <ol
               aria-label="Urutan kunjungan"
               tabIndex={0}
-              className="mt-1 max-h-48 list-decimal space-y-1 overflow-y-auto pl-6 text-sm text-gray-700 focus-visible:outline-2 focus-visible:outline-brand-500 dark:text-gray-300"
+              className="mt-1 max-h-48 list-decimal space-y-1 overflow-y-auto pl-6 text-sm text-gray-700 focus-visible:outline-2 focus-visible:outline-focus-ring dark:text-gray-300"
             >
               {route.stops.map((stop, index) => (
                 <li key={`${index}-${stop.id}`} className="break-words">

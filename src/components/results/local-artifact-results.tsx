@@ -28,7 +28,7 @@ const muted = "text-sm text-gray-600 dark:text-gray-400";
 const cell = "px-3 py-2.5 align-top";
 const rowBorder = "border-b border-gray-100 dark:border-gray-800";
 const table = "w-full text-left text-sm tabular-nums";
-const scrollTable = "overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600";
+const scrollTable = "overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 const panel = "space-y-3";
 const roleLabel = { evaluation: "Evaluasi", pilot: "Pilot" };
 const auditPageSize = 25;
@@ -358,7 +358,7 @@ export default function LocalArtifactResults() {
               setLoadState("idle");
             }} />
           <button type="submit" disabled={!file || loadState === "loading"}
-            className="min-h-11 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:opacity-50">
+            className="min-h-11 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:opacity-50">
             Validasi dan analisis
           </button>
         </div>

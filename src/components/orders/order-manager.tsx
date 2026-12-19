@@ -1,4 +1,5 @@
 "use client";
+import ScrollableTable from "@/components/common/scrollable-table";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
@@ -64,7 +65,7 @@ export function OrderEditTarget({
 }
 
 const button =
-  "rounded-lg border border-gray-300 px-3 py-2 text-sm disabled:opacity-50 dark:border-gray-700";
+  "admin-secondary-action";
 const uncertainMessage =
   "Status perubahan belum pasti. Muat ulang daftar sebelum mencoba lagi.";
 export default function OrderManager({
@@ -429,7 +430,7 @@ function OrdersForScenario({
     <section className="space-y-4" aria-label="Order pada Scenario">
       <p>Jumlah pelanggan konfigurasi: {scenario.customerCount}</p>
       <p>Jumlah Order aktual: {total ?? "belum tersedia"}</p>
-      <p className="text-sm text-gray-500">
+      <p className="text-sm text-muted-content">
         Jumlah konfigurasi bukan kuota dan tidak diubah oleh CRUD Order.
       </p>
       <button
@@ -440,7 +441,7 @@ function OrdersForScenario({
         Muat ulang Order
       </button>
       {error ? (
-        <p role="alert" className="text-error-600">
+        <p role="alert" className="text-danger-content">
           {error}
         </p>
       ) : null}
@@ -451,7 +452,7 @@ function OrdersForScenario({
       ) : rows.length === 0 ? (
         <p>Belum ada Order pada Scenario ini.</p>
       ) : (
-        <div className="overflow-x-auto">
+        <ScrollableTable label="Daftar Order">
           <table aria-label="Daftar Order" className="w-full text-left text-sm">
             <thead>
               <tr>
@@ -508,9 +509,9 @@ function OrdersForScenario({
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollableTable>
       )}
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
         <button
           className={button}
           disabled={blocked || !after}
