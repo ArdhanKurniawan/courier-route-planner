@@ -15,7 +15,6 @@ export const navigationGroups: NavigationGroup[] = [
     items: [
       { title: "Scenarios", href: "/scenarios" },
       { title: "Dummy Generator", href: "/dummy-generator" },
-      { title: "Map", href: "/map" },
     ],
   },
   {

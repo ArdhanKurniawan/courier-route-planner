@@ -122,10 +122,11 @@ it("opens and updates the exact Depot outside the current list page", async () =
   );
   const form = await screen.findByRole("form", { name: "Form depot" });
   expect(within(form).getByLabelText("Nama")).toHaveValue(depot.name);
-  expect(screen.getByRole("link", { name: "Kembali ke Map" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "Kembali ke daftar Depot" })).toHaveAttribute(
     "href",
-    `/map?scenarioId=${scenario.id}`,
+    "/depots",
   );
+  expect(screen.queryByRole("link", { name: "Kembali ke Map" })).not.toBeInTheDocument();
   fireEvent.change(within(form).getByLabelText("Latitude"), {
     target: { value: "-7" },
   });
@@ -160,6 +161,8 @@ it("opens and updates the exact Order under its Scenario even outside both list 
   expect(screen.getByRole("combobox", { name: "Scenario" })).toHaveValue(
     scenario.id,
   );
+  expect(screen.getByRole("link", { name: "Kembali ke daftar Orders" })).toHaveAttribute("href", "/orders");
+  expect(screen.queryByRole("link", { name: "Kembali ke Map" })).not.toBeInTheDocument();
   fireEvent.change(within(form).getByLabelText("Longitude"), {
     target: { value: "110.5" },
   });

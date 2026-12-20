@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { getDummyGeneratorMode } from "@/config/dummy-generator-mode";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -116,14 +117,23 @@ const steps = [
     title: "Periksa letak semua titik",
     description: (
       <>
-        Buka{" "}
-        <Link className={shortcut} href="/map">
-          Map
+        Di{" "}
+        <Link className={shortcut} href="/scenarios">
+          Scenarios
         </Link>
-        . Jika hanya ada pilihan demo, klik{" "}
-        <strong>Muat daftar Scenario database</strong>. Pilih rencana Anda dan
-        periksa posisi gudang serta pelanggan agar titik yang keliru bisa
-        diperbaiki sebelum data dibekukan.
+        , pastikan rencana memakai gudang aktif yang benar. Di{" "}
+        <Link className={shortcut} href="/depots">
+          Depot
+        </Link>{" "}
+        dan di{" "}
+        <Link className={shortcut} href="/orders">
+          Orders
+        </Link>{" "}
+        untuk rencana yang sama, cocokkan latitude dan longitude gudang serta
+        setiap tujuan dengan sumber koordinat yang disetujui. Perbaiki titik
+        yang keliru. Kembali ke Scenarios, lalu pilih{" "}
+        <strong>Tinjau &amp; Simpan Salinan</strong> untuk memeriksa kembali
+        gudang dan koordinat tujuan di pratinjau.
       </>
     ),
   },
@@ -131,13 +141,8 @@ const steps = [
     title: "Simpan salinan dan siapkan jarak jalan",
     description: (
       <>
-        Di{" "}
-        <Link className={shortcut} href="/scenarios">
-          Scenarios
-        </Link>
-        , pilih <strong>Tinjau &amp; Simpan Salinan</strong>. Periksa gudang dan
-        daftar tujuan lalu pilih <strong>Simpan Salinan</strong> agar salinan
-        data tetap sama meski rencana diedit. Di{" "}
+        Jika gudang dan koordinat sudah benar, pilih <strong>Simpan Salinan</strong>{" "}
+        di halaman pratinjau agar salinan data tetap sama meski rencana diedit. Di{" "}
         <Link className={shortcut} href="/benchmark-cases">
           Benchmark Cases
         </Link>
@@ -214,6 +219,12 @@ const glossary = [
   ],
   ["JSONL", "Format file yang menyimpan satu catatan data per baris."],
 ];
+
+const dummyGeneratorDescription = {
+  enabled: "Buat titik pelanggan sintetis untuk Scenario draft berpola acak.",
+  recovery: "Hanya verifikasi operasi yang tertunda yang tersedia.",
+  disabled: "Fitur ini belum diaktifkan di lingkungan ini.",
+};
 
 export default function Dashboard() {
   return (
@@ -318,10 +329,7 @@ export default function Dashboard() {
                 <Link href="/dummy-generator" className={shortcut}>
                   Dummy Generator
                 </Link>
-                <p>
-                  Membuat titik contoh di Testing. Fitur ini nonaktif di
-                  Production.
-                </p>
+                <p>{dummyGeneratorDescription[getDummyGeneratorMode()]}</p>
               </li>
               <li>
                 <Link href="/results" className={shortcut}>
