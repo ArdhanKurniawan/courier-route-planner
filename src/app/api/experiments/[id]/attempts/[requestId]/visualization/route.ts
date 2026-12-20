@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { getRoadGeometryConfig, isRoadGeometryAvailable } from "@/config/road-geometry";
 import { benchmarkQuery } from "@/lib/http/benchmark-case-api";
 import {
   optimizationResults,
@@ -15,14 +16,16 @@ const emptyQuery = z.strictObject({});
 
 export function GET(request: Request, context: Context) {
   return runOptimizationRequest(async () => {
-    await requireAdmin();
+    const auth = await requireAdmin();
     emptyQuery.parse(benchmarkQuery(request));
     const { id, requestId } = await context.params;
+    const { view, snapshot } = await optimizationResults().service.readVerifiedVisualization(id, requestId);
     return privateJson({
-      data: await optimizationResults().service.readVisualization(
-        id,
-        requestId,
-      ),
+      data: {
+        ...view,
+        roadGeometryAvailable: new URL(request.url).origin === auth.origin &&
+          isRoadGeometryAvailable(getRoadGeometryConfig(), view, snapshot),
+      },
     });
   });
 }

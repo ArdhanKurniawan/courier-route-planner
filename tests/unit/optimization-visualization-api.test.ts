@@ -85,6 +85,7 @@ it("reads only the scoped frozen result, preserving the directed closed tours", 
     points: fixture.nodes,
     routes: { baseline, hybrid },
     geometryUnavailable: "DISABLED",
+    roadGeometryAvailable: false,
   });
   expect(fakes.results.findAttemptByRequestId).toHaveBeenCalledWith(
     experimentId,
@@ -105,6 +106,7 @@ it.each([401, 403])(
     const res = await read();
     expect(res.status).toBe(status);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect((await res.json()).data).toBeUndefined();
     expect(fakes.results.findExperiment).not.toHaveBeenCalled();
   },
 );

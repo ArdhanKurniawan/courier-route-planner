@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { assertDepotEnvironment } from "@/config/depot-env";
-import { getRoadGeometryConfig } from "@/config/road-geometry";
+import { getRoadGeometryConfig, isRoadGeometryAvailable } from "@/config/road-geometry";
 import { readFrozenRouteGeometry } from "@/infrastructure/frozen-route-geometry";
 import { createJustRoutingRouteCapability } from "@/infrastructure/justrouting-route";
 import { assertBenchmarkFreezeOrigin, benchmarkQuery } from "@/lib/http/benchmark-case-api";
@@ -15,7 +15,6 @@ import {
   roadGraphVersion,
   roadProfile,
   roadProvider,
-  roadWaypoints,
 } from "@/lib/validation/road-geometry";
 
 export const dynamic = "force-dynamic";
@@ -41,10 +40,7 @@ export function POST(request: Request, context: Context) {
     assertDepotEnvironment();
 
     const { view, snapshot } = await optimizationResults().service.readVerifiedVisualization(id, requestId);
-    if (
-      !isRoadGeometryCandidate(view) || view.points.length !== roadWaypoints - 1 ||
-      snapshot.provenance.actualProvider !== roadProvider || snapshot.profile !== roadProfile
-    ) return unavailable("NOT_APPROVED");
+    if (!isRoadGeometryAvailable(config, view, snapshot)) return unavailable("NOT_APPROVED");
     if (request.signal.aborted) return unavailable("CANCELLED");
     const quota = createDistanceMatrixQuota({ url: auth.redisUrl, token: auth.redisToken });
     const result = await readFrozenRouteGeometry(

@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { OptimizationVisualization } from "@/lib/validation/optimization-visualization";
 import {
   isRoadGeometryCandidate,
@@ -30,6 +30,8 @@ const messages: Record<string, string> = {
 export function useRoadGeometry(view: OptimizationVisualization, kind: RoadRouteKind) {
   const [entries, setEntries] = useState<ReadonlyMap<string, State>>(() => new Map());
   const pending = useRef(new Map<string, AbortController>());
+  const activeScope = useRef<symbol | null>(null);
+  const requested = useRef(new Set<string>());
   const {
     experimentId, attemptId, requestId, benchmarkCaseId, inputHash, distanceMatrixId, matrixHash,
   } = view;
@@ -37,8 +39,15 @@ export function useRoadGeometry(view: OptimizationVisualization, kind: RoadRoute
     experimentId, attemptId, requestId, benchmarkCaseId, inputHash, distanceMatrixId,
     matrixHash, view.routes[kind], roadProvider, roadProfile, roadGeometryContract,
   ]);
-  const candidate = isRoadGeometryCandidate(view);
-  const state: State = entries.get(key) ?? { status: "idle" };
+  const candidate = view.roadGeometryAvailable === true && isRoadGeometryCandidate(view);
+  const state: State = (candidate ? entries.get(key) : undefined) ?? { status: "idle" };
+  const scopeKey = `${kind}:${key}:${candidate}`;
+  const scope = useMemo(() => Symbol(scopeKey), [scopeKey]);
+
+  useLayoutEffect(() => {
+    activeScope.current = candidate ? scope : null;
+    return () => { activeScope.current = null; };
+  }, [candidate, scope]);
 
   useLayoutEffect(() => {
     const requests = pending.current;
@@ -55,7 +64,8 @@ export function useRoadGeometry(view: OptimizationVisualization, kind: RoadRoute
   }
 
   async function load() {
-    if (!candidate || state.status !== "idle" || pending.current.has(key)) return;
+    if (activeScope.current !== scope || requested.current.has(key)) return;
+    requested.current.add(key);
     const controller = new AbortController();
     pending.current.set(key, controller);
     save({ status: "loading" });

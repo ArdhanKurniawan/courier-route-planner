@@ -2,6 +2,7 @@ import {
   act,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
 } from "@testing-library/react";
@@ -9,6 +10,8 @@ import * as L from "leaflet";
 import { useLayoutEffect } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import OptimizationRouteVisualization from "@/components/optimization/optimization-route-visualization";
+import { useRoadGeometry } from "@/components/optimization/use-road-geometry";
+import { optimizationVisualization } from "@/lib/validation/optimization-visualization";
 import {
   attemptId,
   attemptUuid,
@@ -43,7 +46,7 @@ const results = {
   matrixHash: fixture.experiment.matrixHash,
   points: fixture.nodes,
   routes: { baseline, hybrid },
-  geometryUnavailable: "DISABLED",
+  geometryUnavailable: "DISABLED" as const,
 };
 const fetcher = vi.fn<typeof fetch>();
 const path =
@@ -101,8 +104,68 @@ async function openVisualization() {
   return screen.findByRole("region", { name: "Peta snapshot Depot dan Order" });
 }
 
+it.each([false, undefined, "unknown"])(
+  "keeps JR51 offline when readback capability is %s",
+  async (roadGeometryAvailable) => {
+    mocks.approvals.push(jr51);
+    fetcher.mockResolvedValueOnce(Response.json({
+      data: { ...results, ...jr51, roadGeometryAvailable },
+    }));
+    render(<OptimizationRouteVisualization attempt={{ ...attempt, benchmarkCaseId: jr51.benchmarkCaseId }} />);
+    await openVisualization();
+    expect(screen.queryByRole("button", { name: geometryName })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: onlineName })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Hybrid NN + 2-Opt" }));
+    expect(screen.getByText(/Ilustrasi urutan/)).toBeVisible();
+    expect(fetcher).toHaveBeenCalledOnce();
+  },
+);
+
+it("guards direct geometry handler calls after capability or attempt changes", async () => {
+  const offline = optimizationVisualization.parse({ ...results, ...jr51 });
+  const enabled = { ...offline, roadGeometryAvailable: true };
+  const { result, rerender, unmount } = renderHook(
+    (view) => useRoadGeometry(view, "baseline"), { initialProps: offline },
+  );
+  await act(() => result.current.load());
+  expect(fetcher).not.toHaveBeenCalled();
+  rerender(enabled);
+  const oldHandler = result.current.load;
+  rerender({ ...offline, attemptId: "11" });
+  await act(() => oldHandler());
+  await act(() => result.current.load());
+  rerender({ ...enabled, matrixHash: "a".repeat(64) });
+  await act(() => result.current.load());
+  rerender(enabled);
+  const unmountedHandler = result.current.load;
+  unmount();
+  await act(() => unmountedHandler());
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it("rejects a retained handler for a different tour, and cannot reuse an idle handler after completion", async () => {
+  const view = optimizationVisualization.parse({
+    ...results, ...jr51, roadGeometryAvailable: true,
+    routes: { baseline, hybrid: baseline },
+  });
+  const { result, rerender } = renderHook(
+    (kind: "baseline" | "hybrid") => useRoadGeometry(view, kind),
+    { initialProps: "baseline" },
+  );
+  const baselineHandler = result.current.load;
+  rerender("hybrid");
+  await act(() => baselineHandler());
+  expect(fetcher).not.toHaveBeenCalled();
+  fetcher.mockResolvedValueOnce(Response.json({ data: mockGeometry }));
+  const hybridHandler = result.current.load;
+  await act(() => hybridHandler());
+  await act(() => hybridHandler());
+  expect(fetcher).toHaveBeenCalledOnce();
+  expect(JSON.parse(fetcher.mock.calls[0][1]!.body as string).kind).toBe("hybrid");
+});
+
 it("requires a separate click per tour and reuses accepted geometry when toggling", async () => {
-  fetcher.mockResolvedValueOnce(Response.json({ data: { ...results, ...jr51 } }));
+  fetcher.mockResolvedValueOnce(Response.json({ data: { ...results, ...jr51, roadGeometryAvailable: true } }));
   render(<OptimizationRouteVisualization attempt={{ ...attempt, benchmarkCaseId: jr51.benchmarkCaseId }} />);
   const line = vi.spyOn(L.Polyline.prototype, "onAdd");
   await openVisualization();
@@ -130,7 +193,7 @@ it("requires a separate click per tour and reuses accepted geometry when togglin
 it("aborts geometry on attempt change and ignores a late response", async () => {
   const current = { ...attempt, benchmarkCaseId: jr51.benchmarkCaseId };
   const { rerender } = render(<OptimizationRouteVisualization attempt={current} />);
-  fetcher.mockResolvedValueOnce(Response.json({ data: { ...results, ...jr51 } }));
+  fetcher.mockResolvedValueOnce(Response.json({ data: { ...results, ...jr51, roadGeometryAvailable: true } }));
   await openVisualization();
   let finish!: (response: Response) => void;
   fetcher.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));

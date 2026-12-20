@@ -315,6 +315,7 @@ export function createOptimizationResultService({
       matrixHash,
       points: [...snapshot.nodeOrder],
       routes: { baseline, hybrid },
+      roadGeometryAvailable: false,
       geometryUnavailable: snapshot.provenance.actualProvider
         ? "DISABLED"
         : "PROVENANCE_UNAVAILABLE",
@@ -444,9 +445,6 @@ export function createOptimizationResultService({
 
     readVerifiedVisualization,
 
-    async readVisualization(id: string, requestId: string) {
-      return (await readVerifiedVisualization(id, requestId)).view;
-    },
     async recoverAttempt(rawExperimentId: unknown, rawRequestId: unknown) {
       const experimentId = depotId.safeParse(rawExperimentId);
       const requestId = matrixRequestId.safeParse(rawRequestId);

@@ -1,13 +1,17 @@
 // @vitest-environment node
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/experiments/[id]/attempts/[requestId]/road-geometry/route";
+import { GET } from "@/app/api/experiments/[id]/attempts/[requestId]/visualization/route";
 import { HttpError } from "@/lib/http/request-security";
 
 const f = vi.hoisted(() => ({
   admin: vi.fn(), config: vi.fn(), read: vi.fn(), reserve: vi.fn(), cooldown: vi.fn(), route: vi.fn(),
 }));
 vi.mock("@/lib/security/admin", () => ({ requireAdmin: f.admin }));
-vi.mock("@/config/road-geometry", () => ({ getRoadGeometryConfig: f.config }));
+vi.mock("@/config/road-geometry", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/config/road-geometry")>(),
+  getRoadGeometryConfig: f.config,
+}));
 vi.mock("@/config/depot-env", () => ({ assertDepotEnvironment: vi.fn() }));
 vi.mock("@/lib/http/optimization-result-api", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/http/optimization-result-api")>(),
@@ -32,7 +36,40 @@ const snapshot = {
   snapping: nodes.map((n) => ({ source: n, destination: n })),
   provenance: { actualProvider: "just-routing", dataVersion: null },
 };
-const view = { ...identity, points: nodes, routes: { baseline, hybrid } };
+const view = { ...identity, experimentId: "1", attemptId: "10", requestId, points: nodes, routes: { baseline, hybrid } };
+
+it.each(["enabled", "disabled", "other attempt", "hash mismatch", "unknown provider", "wrong profile", "wrong endpoint", "wrong size", "other origin"])(
+  "advertises read-only availability for %s without reserving or dispatching",
+  async (state) => {
+    if (state === "disabled") f.config.mockReturnValue(null);
+    if (state === "other attempt")
+      f.config.mockReturnValue({ apiKey: "synthetic", experimentId: "1", requestId: "different-attempt" });
+    f.read.mockResolvedValue({
+      view: {
+        ...view,
+        ...(state === "hash mismatch" ? { matrixHash: "a".repeat(64) } : {}),
+        ...(state === "wrong size" ? { points: nodes.slice(1) } : {}),
+      },
+      snapshot: {
+        ...snapshot,
+        ...(state === "unknown provider" ? { provenance: { actualProvider: null } } : {}),
+        ...(state === "wrong profile" ? { profile: "motorcycle" } : {}),
+        ...(state === "wrong endpoint" ? { endpoint: "https://other.example/" } : {}),
+      },
+    });
+    const host = state === "other origin" ? "https://other.example" : origin;
+    const response = await GET(new Request(host + "/visualization"), {
+      params: Promise.resolve({ id: "1", requestId }),
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    const body = await response.text();
+    expect(JSON.parse(body).data.roadGeometryAvailable).toBe(state === "enabled");
+    expect(body).not.toContain("synthetic");
+    expect(f.reserve).not.toHaveBeenCalled();
+    expect(f.route).not.toHaveBeenCalled();
+  },
+);
 function post(kind = "baseline", body = identity, source = origin, id = "1") {
   return POST(new Request(origin + "/api/experiments/1/attempts/" + requestId + "/road-geometry", {
     method: "POST",
