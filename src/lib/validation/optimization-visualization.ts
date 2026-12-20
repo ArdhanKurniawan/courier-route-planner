@@ -24,6 +24,7 @@ export const optimizationVisualization = z
     points: z.array(point).min(2).max(51),
     routes: z.strictObject({ baseline: sequence, hybrid: sequence }),
     geometryUnavailable: z.enum(["DISABLED", "PROVENANCE_UNAVAILABLE"]),
+    roadGeometryAvailable: z.unknown().optional().transform((value) => value === true),
   })
   .refine(({ points, routes }) => {
     if (
