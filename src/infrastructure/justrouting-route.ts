@@ -8,7 +8,7 @@ import {
   maxRoadResponseBytes,
   roadProfile,
   roadProvider,
-  roadWaypoints,
+  maxRoadWaypoints,
   type RoadRouteKind,
 } from "@/lib/validation/road-geometry";
 import { OsrmError } from "./osrm-client";
@@ -59,17 +59,18 @@ async function boundedBody(response: Response, signal?: AbortSignal | null) {
 export function createJustRoutingRouteCapability(
   config: RoadGeometryConfig,
   quota: Pick<ReturnType<typeof createDistanceMatrixQuota>, "reserve" | "cooldown">,
+  attempt: { experimentId: string; requestId: string },
   kind: RoadRouteKind,
   fetcher: typeof fetch = fetch,
 ) {
   return {
     provider: roadProvider,
     profile: roadProfile,
-    maxWaypoints: roadWaypoints,
+    maxWaypoints: maxRoadWaypoints,
     timeoutMs: 8_000,
     async reserve(signal?: AbortSignal): Promise<typeof fetch | null> {
       if (signal?.aborted || await quota.reserve(
-        roadProvider, justRoutingQuota, 1, `${config.requestId}:${kind}`,
+        roadProvider, justRoutingQuota, 1, `${attempt.experimentId}:${attempt.requestId}:${kind}`,
       ) !== "allowed" || signal?.aborted) return null;
       let used = false;
       return async (input, init) => {
@@ -79,7 +80,7 @@ export function createJustRoutingRouteCapability(
           input.hash || input.href.length > maxUrlBytes || init?.method !== "GET"
         ) throw new OsrmError("INVALID_INPUT", "route");
         const points = input.pathname.slice(path.length).split(";");
-        if (points.length !== roadWaypoints ||
+        if (points.length < 3 || points.length > maxRoadWaypoints ||
           points[0] !== points.at(-1) || !points.every((point) => {
             const [lon, lat, extra] = point.split(",");
             return extra === undefined && coordinate.test(lon) && coordinate.test(lat) &&

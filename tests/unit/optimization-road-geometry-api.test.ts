@@ -24,9 +24,9 @@ vi.mock("@/lib/security/distance-matrix-quota", () => ({
 const origin = "https://testing.example.test";
 const requestId = "2df2b8b9-9783-4e4c-ae69-e2eede51c064";
 const identity = {
-  benchmarkCaseId: "180001", distanceMatrixId: "60001",
-  inputHash: "662e0a2ae839ecff3e57da4676cbacc7c84f551746cca4f795ed358b7b4b29ba",
-  matrixHash: "12c97e1a5115e3b7eefacd1731218089d56ab286d83cc764fdc03c33a02818a7",
+  benchmarkCaseId: "21", distanceMatrixId: "22",
+  inputHash: "a".repeat(64),
+  matrixHash: "b".repeat(64),
 };
 const nodes = Array.from({ length: 51 }, (_, i) => ({ latitude: -7, longitude: (11000 + i) / 100 }));
 const baseline = [...nodes.keys(), 0];
@@ -38,21 +38,17 @@ const snapshot = {
 };
 const view = { ...identity, experimentId: "1", attemptId: "10", requestId, points: nodes, routes: { baseline, hybrid } };
 
-it.each(["enabled", "disabled", "other attempt", "hash mismatch", "unknown provider", "wrong profile", "wrong endpoint", "wrong size", "other origin"])(
+it.each(["enabled", "disabled", "unknown provider", "unsupported provider", "wrong profile", "wrong endpoint", "oversized", "other origin"])(
   "advertises read-only availability for %s without reserving or dispatching",
   async (state) => {
     if (state === "disabled") f.config.mockReturnValue(null);
-    if (state === "other attempt")
-      f.config.mockReturnValue({ apiKey: "synthetic", experimentId: "1", requestId: "different-attempt" });
     f.read.mockResolvedValue({
-      view: {
-        ...view,
-        ...(state === "hash mismatch" ? { matrixHash: "a".repeat(64) } : {}),
-        ...(state === "wrong size" ? { points: nodes.slice(1) } : {}),
-      },
+      view,
       snapshot: {
         ...snapshot,
         ...(state === "unknown provider" ? { provenance: { actualProvider: null } } : {}),
+        ...(state === "unsupported provider" ? { provenance: { actualProvider: "osrm-plus" } } : {}),
+        ...(state === "oversized" ? { nodeOrder: [...nodes, nodes[0]] } : {}),
         ...(state === "wrong profile" ? { profile: "motorcycle" } : {}),
         ...(state === "wrong endpoint" ? { endpoint: "https://other.example/" } : {}),
       },
@@ -91,7 +87,7 @@ function providerResponse(tour: number[], legCount = 51) {
 beforeEach(() => {
   vi.resetAllMocks();
   f.admin.mockResolvedValue({ origin, redisUrl: "https://redis.invalid", redisToken: "synthetic" });
-  f.config.mockReturnValue({ apiKey: "synthetic", experimentId: "1", requestId });
+  f.config.mockReturnValue({ apiKey: "synthetic" });
   f.read.mockResolvedValue({ view, snapshot });
   f.reserve.mockResolvedValue("allowed");
   f.cooldown.mockResolvedValue(true);
@@ -100,20 +96,23 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 it.each([
-  ["disabled", "DISABLED"], ["different attempt", "NOT_APPROVED"],
+  ["disabled", "DISABLED"], ["unsupported provider", "NOT_APPROVED"],
   ["wrong hash", "NOT_APPROVED"], ["verified view differs", "NOT_APPROVED"],
 ])("dispatches nothing for %s", async (reason, expected) => {
   if (reason === "disabled") f.config.mockReturnValue(null);
+  if (reason === "unsupported provider") f.read.mockResolvedValue({
+    view, snapshot: { ...snapshot, provenance: { actualProvider: "osrm-plus" } },
+  });
   if (reason === "verified view differs") f.read.mockResolvedValue({
     snapshot, view: { ...view, matrixHash: "1".repeat(64) },
   });
   const response = await post("baseline",
     reason === "wrong hash" ? { ...identity, inputHash: "1".repeat(64) } : identity,
-    origin, reason === "different attempt" ? "2" : "1");
+    origin);
   expect((await response.json()).data).toEqual({ status: "unavailable", reason: expected });
   expect(f.reserve).not.toHaveBeenCalled();
   expect(f.route).not.toHaveBeenCalled();
-  if (reason !== "verified view differs") expect(f.read).not.toHaveBeenCalled();
+  if (reason === "disabled") expect(f.read).not.toHaveBeenCalled();
 });
 
 it("rejects unauthorized and cross-origin actions before capability lookup", async () => {
@@ -135,11 +134,25 @@ it.each(["baseline", "hybrid"] as const)("sends exactly the stored closed %s tou
   expect(data.positions).toEqual(tour.map((i) => [nodes[i].latitude, nodes[i].longitude]));
   expect(data).not.toHaveProperty("distance");
   expect(data).not.toHaveProperty("duration");
-  expect(f.reserve).toHaveBeenCalledWith("just-routing", expect.objectContaining({ requests: 40, requestsPerSecond: 2 }), 1, requestId + ":" + kind);
+  expect(f.reserve).toHaveBeenCalledWith("just-routing", expect.objectContaining({ requests: 40, requestsPerSecond: 2 }), 1, "1:" + requestId + ":" + kind);
   expect(f.reserve.mock.invocationCallOrder[0]).toBeLessThan(f.route.mock.invocationCallOrder[0]);
   const [url, init] = f.route.mock.calls[0];
   expect(url.pathname).toEqual("/route/v1/driving/" + tour.map((i) => nodes[i].longitude + "," + nodes[i].latitude).join(";"));
   expect(init.redirect).toBe("manual");
+});
+
+it("dispatches a different verified experiment's shorter closed tour", async () => {
+  const shorter = nodes.slice(0, 3);
+  const tour = [0, 2, 1, 0];
+  f.read.mockResolvedValue({
+    view: { ...view, experimentId: "2", points: shorter, routes: { baseline: tour, hybrid: tour } },
+    snapshot: { ...snapshot, nodeOrder: shorter, snapping: snapshot.snapping.slice(0, 3) },
+  });
+  f.route.mockResolvedValueOnce(providerResponse(tour, 3));
+  expect((await (await post("baseline", identity, origin, "2")).json()).data.status).toBe("ready");
+  expect(f.read).toHaveBeenCalledWith("2", requestId);
+  expect(f.reserve).toHaveBeenCalledWith("just-routing", expect.any(Object), 1, "2:" + requestId + ":baseline");
+  expect(f.route).toHaveBeenCalledOnce();
 });
 
 it.each([

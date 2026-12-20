@@ -3,7 +3,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { OptimizationVisualization } from "@/lib/validation/optimization-visualization";
 import {
-  isRoadGeometryCandidate,
   roadGeometryContract,
   roadGeometryResponse,
   roadProfile,
@@ -37,11 +36,11 @@ export function useRoadGeometry(view: OptimizationVisualization, kind: RoadRoute
   } = view;
   const key = JSON.stringify([
     experimentId, attemptId, requestId, benchmarkCaseId, inputHash, distanceMatrixId,
-    matrixHash, view.routes[kind], roadProvider, roadProfile, roadGeometryContract,
+    matrixHash, kind, view.routes[kind], roadProvider, roadProfile, roadGeometryContract,
   ]);
-  const candidate = view.roadGeometryAvailable === true && isRoadGeometryCandidate(view);
+  const candidate = view.roadGeometryAvailable === true;
   const state: State = (candidate ? entries.get(key) : undefined) ?? { status: "idle" };
-  const scopeKey = `${kind}:${key}:${candidate}`;
+  const scopeKey = `${key}:${candidate}`;
   const scope = useMemo(() => Symbol(scopeKey), [scopeKey]);
 
   useLayoutEffect(() => {

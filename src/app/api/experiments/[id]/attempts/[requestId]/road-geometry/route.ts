@@ -9,7 +9,6 @@ import { privateJson, readJson } from "@/lib/http/request-security";
 import { requireAdmin } from "@/lib/security/admin";
 import { createDistanceMatrixQuota } from "@/lib/security/distance-matrix-quota";
 import {
-  isRoadGeometryCandidate,
   roadGeometryContract,
   roadGeometryRequest,
   roadGraphVersion,
@@ -33,20 +32,23 @@ export function POST(request: Request, context: Context) {
     const config = getRoadGeometryConfig();
     if (!config) return unavailable("DISABLED");
     const { id, requestId } = await context.params;
-    if (id !== config.experimentId || requestId !== config.requestId)
-      return unavailable("NOT_APPROVED");
     const input = roadGeometryRequest.parse(await readJson(request, 512));
-    if (!isRoadGeometryCandidate(input)) return unavailable("NOT_APPROVED");
     assertDepotEnvironment();
 
     const { view, snapshot } = await optimizationResults().service.readVerifiedVisualization(id, requestId);
-    if (!isRoadGeometryAvailable(config, view, snapshot)) return unavailable("NOT_APPROVED");
+    if (
+      !isRoadGeometryAvailable(config, snapshot) ||
+      input.benchmarkCaseId !== view.benchmarkCaseId ||
+      input.distanceMatrixId !== view.distanceMatrixId ||
+      input.inputHash !== view.inputHash ||
+      input.matrixHash !== view.matrixHash
+    ) return unavailable("NOT_APPROVED");
     if (request.signal.aborted) return unavailable("CANCELLED");
     const quota = createDistanceMatrixQuota({ url: auth.redisUrl, token: auth.redisToken });
     const result = await readFrozenRouteGeometry(
       snapshot,
       view.routes[input.kind],
-      createJustRoutingRouteCapability(config, quota, input.kind),
+      createJustRoutingRouteCapability(config, quota, view, input.kind),
       request.signal,
     );
     if (result.status !== "ready") return privateJson({ data: result });
