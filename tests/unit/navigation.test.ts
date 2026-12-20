@@ -6,7 +6,6 @@ const domainRoutes = [
   "/orders",
   "/scenarios",
   "/dummy-generator",
-  "/map",
   "/optimization",
   "/experiments",
   "/results",
@@ -14,7 +13,7 @@ const domainRoutes = [
 ];
 
 describe("route planner navigation", () => {
-  it("exposes the dashboard, system info, and implemented MVP routes", () => {
+  it("exposes the academic workflow without the standalone Map in the shared navigation", () => {
     const hrefs = navigationGroups.flatMap((group) =>
       group.items.map((item) => item.href),
     );

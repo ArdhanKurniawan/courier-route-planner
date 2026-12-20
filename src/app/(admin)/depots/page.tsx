@@ -41,13 +41,13 @@ export default async function DepotPage({
     <>
       <PageBreadcrumb pageTitle="Depot" />
       <ComponentCard title="Pengelolaan Depot">
-        {edit?.success && edit.data.scenarioId && (
+        {edit?.success && (
           <Link
             className="mb-4 inline-flex min-h-11 items-center underline"
-            href={`/map?scenarioId=${edit.data.scenarioId}`}
+            href="/depots"
             prefetch={false}
           >
-            Kembali ke Map
+            Kembali ke daftar Depot
           </Link>
         )}
         {edit === null ? (
