@@ -46,7 +46,10 @@ describe("route planner dashboard", () => {
     expect(links).toEqual([
       [["Depot", "/depots"]],
       [["Scenarios", "/scenarios"]],
-      [["Orders", "/orders"]],
+      [
+        ["Orders", "/orders"],
+        ["Dummy Generator", "/dummy-generator"],
+      ],
       [
         ["Scenarios", "/scenarios"],
         ["Depot", "/depots"],
@@ -59,7 +62,9 @@ describe("route planner dashboard", () => {
         ["Experiments", "/experiments"],
       ],
     ]);
-    expect(steps[1]).toHaveTextContent(/gudang aktif/i);
+    expect(steps[0]).toHaveTextContent(/Tambah depot.*titik berangkat dan pulang/i);
+    expect(steps[1]).toHaveTextContent(/gudang aktif.*Target Pelanggan.*Tambah Scenario/i);
+    expect(steps[2]).toHaveTextContent(/nama samaran.*koordinat yang disetujui.*Tambah Order/i);
     expect(steps[3]).toHaveTextContent(
       /gudang aktif.*latitude dan longitude.*perbaiki.*Tinjau & Simpan Salinan.*pratinjau/i,
     );
@@ -67,10 +72,17 @@ describe("route planner dashboard", () => {
     expect(steps[4]).toHaveTextContent(
       /Simpan Salinan.*di halaman pratinjau.*Distance Matrix/i,
     );
+    expect(steps[4]).toHaveTextContent(
+      /Distance Matrix.*tersimpan.*pembuatan matriks diaktifkan di lingkungan ini.*koordinat boleh dikirim.*Buat distance matrix/i,
+    );
     expect(steps[5]).toHaveTextContent(
       /NN.*Hybrid NN \+ 2-Opt.*matriks.*yang sama/i,
     );
     expect(steps[6]).toHaveTextContent(/urutan.*jarak.*penghematan/i);
+    expect(steps[6]).toHaveTextContent(/Tampilkan visualisasi rute.*jika tersedia.*Tampilkan geometri jalan \(online\)/i);
+    expect(steps[6]).toHaveTextContent(
+      /mengirim koordinat rute ke JustRouting.*Jarak tetap berasal dari matriks tersimpan/i,
+    );
     expect(steps[6]).toHaveTextContent(/tanpa.*JSONL.*Experiments.*formal/i);
   });
 
@@ -92,6 +104,7 @@ describe("route planner dashboard", () => {
     const example = screen.getByRole("region", { name: "Cara membaca hasil" });
     expect(example).toHaveTextContent(/ilustrasi.*bukan hasil penelitian/i);
     expect(example).toHaveTextContent(/10 km.*8 km.*2 km.*20%/);
+    expect(example).toHaveTextContent(/Rute awal \(NN\).*10 km.*Rute perbaikan \(Hybrid NN \+ 2-Opt\).*8 km/i);
     expect(example).toHaveTextContent(/penghematan.*nol/i);
     expect(example).toHaveTextContent(/tidak menjamin.*terpendek/i);
     expect(container).not.toHaveTextContent(
@@ -138,6 +151,11 @@ describe("route planner dashboard", () => {
     render(<Dashboard />);
     expect(within(screen.getByRole("region", { name: "Fitur tambahan" }))
       .getByText(message)).toBeVisible();
+    const step = within(screen.getByRole("list", { name: "Cara menggunakan aplikasi" }))
+      .getAllByRole("listitem")[2];
+    const generatorLink = within(step).queryByRole("link", { name: "Dummy Generator" });
+    if (mode === "enabled") expect(generatorLink).toHaveAttribute("href", "/dummy-generator");
+    else expect(generatorLink).not.toBeInTheDocument();
   });
 
   it("lets readers open the glossary and find all eleven explanations", () => {
