@@ -15,6 +15,7 @@ import {
   type OptimizationVisualization,
 } from "@/lib/validation/optimization-visualization";
 import { approvedOnlineBasemaps } from "./approved-online-basemaps";
+import { useRoadGeometry } from "./use-road-geometry";
 
 const LeafletMap = dynamic(() => import("@/components/map/leaflet-map"), {
   ssr: false,
@@ -37,6 +38,11 @@ function FrozenMap({ view }: { view: OptimizationVisualization }) {
     "offline" | "loading" | "ready" | "unavailable"
   >("offline");
   const privacyNote = useId();
+  const geometryNote = useId();
+  const roadGeometry = useRoadGeometry(view, kind);
+  const road = roadGeometry.state.status === "ready" ? roadGeometry.state.data : null;
+  const [straight, setStraight] = useState(false);
+  const showingRoad = road !== null && !straight;
   const approved = approvedOnlineBasemaps.some(
     (entry) =>
       entry.benchmarkCaseId === view.benchmarkCaseId &&
@@ -93,12 +99,58 @@ function FrozenMap({ view }: { view: OptimizationVisualization }) {
         ))}
       </div>
       <p className={detailClass}>
-        {view.geometryUnavailable === "PROVENANCE_UNAVAILABLE"
+        {!roadGeometry.candidate && (view.geometryUnavailable === "PROVENANCE_UNAVAILABLE"
           ? "Provider matriks lama tidak dapat diverifikasi."
-          : "Geometri jalan belum diaktifkan."}{" "}
-        Ilustrasi urutan memakai garis lurus antar titik snapshot. Jarak hasil
+          : "Geometri jalan belum diaktifkan.")}{" "}
+        {showingRoad ? "Garis mengikuti geometri jalan yang tersedia. " :
+          "Ilustrasi urutan memakai garis lurus antar titik snapshot. "}Jarak hasil
         tetap berasal dari matriks tersimpan.
       </p>
+      {roadGeometry.candidate && (
+        <div className="space-y-2">
+          <p id={geometryNote} className={detailClass}>
+            Geometri jalan meminta koordinat rute terpilih ke JustRouting.
+            Pilihan ini terpisah dari basemap OpenStreetMap.
+          </p>
+          <button
+            type="button"
+            aria-describedby={geometryNote}
+            aria-disabled={roadGeometry.state.status !== "idle"}
+            className="admin-secondary-action aria-disabled:opacity-60"
+            onClick={() => void roadGeometry.load()}
+          >
+            Tampilkan geometri jalan (online)
+          </button>
+          {roadGeometry.state.status === "loading" && (
+            <>
+              <p role="status" className={detailClass}>Memuat geometri jalan…</p>
+              <button type="button" className="admin-secondary-action" onClick={roadGeometry.cancel}>
+                Batalkan pencarian geometri
+              </button>
+            </>
+          )}
+          {roadGeometry.explanation && (
+            <p role="status" className={detailClass}>
+              {roadGeometry.explanation} Ilustrasi garis lurus tetap tersedia.
+            </p>
+          )}
+          {road && (
+            <>
+              <button type="button" className="admin-secondary-action" onClick={() => setStraight(!straight)}>
+                {straight ? "Tampilkan geometri tersimpan di tampilan ini" : "Tampilkan ilustrasi garis lurus"}
+              </button>
+              {showingRoad && (
+                <p className={detailClass}>
+                  JustRouting · driving · <time dateTime={road.generatedAt}>{road.generatedAt}</time>.{" "}
+                  {road.routeDataVersion && road.matrixDataVersion
+                    ? `Versi data Route ${road.routeDataVersion}, Matrix ${road.matrixDataVersion}.`
+                    : "Versi graf Route tidak dapat dibandingkan dengan Matrix karena metadata versi tidak lengkap."}
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      )}
       {approved && (
         <div className="space-y-2">
           <p id={privacyNote} className={detailClass}>
@@ -126,7 +178,7 @@ function FrozenMap({ view }: { view: OptimizationVisualization }) {
       )}
       <LeafletMap
         frozen={frozen}
-        routePositions={positions}
+        routePositions={showingRoad ? road.positions : positions}
         visitOrder={visitOrder}
         onlineBasemap={online}
         onBasemapStatus={setBasemap}

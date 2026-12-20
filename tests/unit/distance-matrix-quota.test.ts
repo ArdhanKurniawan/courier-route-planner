@@ -21,6 +21,29 @@ afterEach(() => {
 });
 
 describe("distance matrix quota", () => {
+  it("adds a same-slot single-use Route key without changing the shared Table budget", async () => {
+    const seen = new Set<string>();
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>(async (_url, init) => {
+      const [command, script, count, usage, cooldown, once, ...args] = JSON.parse(String(init?.body));
+      expect(command.toUpperCase()).toBe("EVAL");
+      expect(count).toBe(3);
+      expect(usage).toBe("crp:distance-matrix:{just-routing}:usage");
+      expect(cooldown).toBe("crp:distance-matrix:{just-routing}:cooldown");
+      expect(once).toMatch(/^crp:distance-matrix:\{just-routing\}:route:/u);
+      expect(script.indexOf('redis.call("EXISTS", onceKey)')).toBeLessThan(script.indexOf('redis.call("ZADD"'));
+      expect(script).toContain('redis.call("SET", onceKey, "1")');
+      expect(args).toEqual([40, 86400, 2, 0, 0, 1, expect.any(String), 0, 0]);
+      if (seen.has(once)) return Response.json({ result: 0 });
+      seen.add(once);
+      return Response.json({ result: 1 });
+    }));
+    const quota = createDistanceMatrixQuota(credentials);
+    const policy = { requests: 40, requestWindowSeconds: 86400, requestsPerSecond: 2 };
+    const id = "2df2b8b9-9783-4e4c-ae69-e2eede51c064";
+    expect(await quota.reserve(provider, policy, 1, id + ":baseline")).toBe("allowed");
+    expect(await quota.reserve(provider, policy, 1, id + ":baseline")).toBe("limited");
+    expect(await quota.reserve(provider, policy, 1, id + ":hybrid")).toBe("allowed");
+  });
   it("uses one atomic reservation per attempt and shares provider keys across clients", async () => {
     const heldKeys = new Set<string>();
     const fetchRedis = vi.fn<typeof fetch>(async (_url, init) => {

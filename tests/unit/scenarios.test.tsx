@@ -139,7 +139,7 @@ describe("Scenario admin UI", () => {
     );
     fireEvent.submit(screen.getByRole("form", { name: "Form scenario" }));
     await screen.findByText("Periksa kembali isian Angka Acuan.");
-    expect(panel.open).toBe(true);
+    await waitFor(() => expect(panel.open).toBe(true));
   });
 
   it("shows the empty state without fabricated rows", async () => {
@@ -226,9 +226,11 @@ describe("Scenario admin UI", () => {
       screen.getByRole("button", { name: "Ubah Synthetic Scenario" }),
     );
     fireEvent.submit(screen.getByRole("form", { name: "Form scenario" }));
-    expect(
-      await screen.findByText(/Pilih gudang yang tersedia dan aktif/),
-    ).toHaveFocus();
+    await waitFor(() => {
+      const alert = screen.getByRole("alert");
+      expect(alert).toHaveTextContent("Pilih gudang yang tersedia dan aktif.");
+      expect(alert).toHaveFocus();
+    });
   });
 
   it("shows bounded server field errors without exposing provider details", async () => {
