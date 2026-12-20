@@ -87,7 +87,7 @@ function providerResponse(tour: number[], legCount = 51) {
 beforeEach(() => {
   vi.resetAllMocks();
   f.admin.mockResolvedValue({ origin, redisUrl: "https://redis.invalid", redisToken: "synthetic" });
-  f.config.mockReturnValue({ apiKey: "synthetic" });
+  f.config.mockReturnValue({ apiKey: "synthetic", maxPoints: 51 });
   f.read.mockResolvedValue({ view, snapshot });
   f.reserve.mockResolvedValue("allowed");
   f.cooldown.mockResolvedValue(true);

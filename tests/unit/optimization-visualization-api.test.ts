@@ -106,11 +106,12 @@ it("advertises different verified stored experiments and attempts with one flag"
   }
 });
 
-it("keeps Production disabled and rejects a corrupt Testing snapshot before dispatch", async () => {
+it("advertises only eligible academic Production results and fails closed before dispatch", async () => {
   enableRoadGeometry();
   vi.stubEnv("APP_ENV", "production");
   vi.stubEnv("VERCEL_ENV", "production");
   vi.stubEnv("VERCEL_TARGET_ENV", "production");
+  vi.stubEnv("VERCEL_GIT_COMMIT_REF", "main");
   expect((await (await read()).json()).data.roadGeometryAvailable).toBe(false);
   function post() {
     return POST(new Request("https://testing.example.test" + path, {
@@ -124,8 +125,13 @@ it("keeps Production disabled and rejects a corrupt Testing snapshot before disp
     }), { params: Promise.resolve({ id: experimentId, requestId: attemptUuid }) });
   }
   expect((await (await post()).json()).data.reason).toBe("DISABLED");
-  enableRoadGeometry();
-  vi.stubEnv("DATABASE_URL", "mysql://testing_app:synthetic@testing.example.test:4000/courier_route_planner_testing");
+  vi.stubEnv("DISTANCE_MATRIX_PRODUCTION_ACADEMIC", "1");
+  vi.stubEnv("DATABASE_URL", "mysql://app:synthetic@production.example.test:4000/courier_route_planner_production");
+  vi.stubEnv("DISTANCE_MATRIX_JUST_ROUTING_MAX_POINTS", "3");
+  expect((await (await read()).json()).data.roadGeometryAvailable).toBe(false);
+  expect((await (await post()).json()).data.reason).toBe("NOT_APPROVED");
+  vi.stubEnv("DISTANCE_MATRIX_JUST_ROUTING_MAX_POINTS", "11");
+  expect((await (await read()).json()).data.roadGeometryAvailable).toBe(true);
   fakes.matrices.findById.mockResolvedValue({ ...fixture.matrix, matrixHash: "0".repeat(64) });
   expect((await post()).status).toBe(409);
 });

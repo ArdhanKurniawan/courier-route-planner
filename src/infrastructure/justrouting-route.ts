@@ -8,7 +8,6 @@ import {
   maxRoadResponseBytes,
   roadProfile,
   roadProvider,
-  maxRoadWaypoints,
   type RoadRouteKind,
 } from "@/lib/validation/road-geometry";
 import { OsrmError } from "./osrm-client";
@@ -63,10 +62,11 @@ export function createJustRoutingRouteCapability(
   kind: RoadRouteKind,
   fetcher: typeof fetch = fetch,
 ) {
+  const maxWaypoints = config.maxPoints + 1;
   return {
     provider: roadProvider,
     profile: roadProfile,
-    maxWaypoints: maxRoadWaypoints,
+    maxWaypoints,
     timeoutMs: 8_000,
     async reserve(signal?: AbortSignal): Promise<typeof fetch | null> {
       if (signal?.aborted || await quota.reserve(
@@ -80,7 +80,7 @@ export function createJustRoutingRouteCapability(
           input.hash || input.href.length > maxUrlBytes || init?.method !== "GET"
         ) throw new OsrmError("INVALID_INPUT", "route");
         const points = input.pathname.slice(path.length).split(";");
-        if (points.length < 3 || points.length > maxRoadWaypoints ||
+        if (points.length < 3 || points.length > maxWaypoints ||
           points[0] !== points.at(-1) || !points.every((point) => {
             const [lon, lat, extra] = point.split(",");
             return extra === undefined && coordinate.test(lon) && coordinate.test(lat) &&

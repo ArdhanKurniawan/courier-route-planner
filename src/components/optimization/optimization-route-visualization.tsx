@@ -110,6 +110,9 @@ function FrozenMap({ view }: { view: OptimizationVisualization }) {
         <div className="space-y-2">
           <p id={geometryNote} className={detailClass}>
             Geometri jalan meminta koordinat rute terpilih ke JustRouting.
+            Dengan memilih tombol di bawah, Anda mengonfirmasi bahwa setiap titik rute ini
+            adalah titik sintetis atau referensi jalan publik. Semua titik harus non-sensitif
+            dan disetujui untuk dikirim ke JustRouting dalam penggunaan akademik nonkomersial.
             Pilihan ini terpisah dari basemap OpenStreetMap.
           </p>
           <button
