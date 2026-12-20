@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "zod";
 import type { DistanceMatrix, Route } from "@/domain/nn-two-opt";
 import { depotId } from "@/lib/validation/depot";
+import { maxRoadVertices } from "@/lib/validation/road-geometry";
 
 const longitude = z.number().finite().min(-180).max(180);
 const latitude = z.number().finite().min(-90).max(90);
@@ -31,7 +32,7 @@ const routeResponse = z.object({
     legs: z.array(z.object({})),
     geometry: z.object({
       type: z.literal("LineString"),
-      coordinates: z.array(position).min(2),
+      coordinates: z.array(position).min(2).max(maxRoadVertices),
     }),
   })).length(1),
 });

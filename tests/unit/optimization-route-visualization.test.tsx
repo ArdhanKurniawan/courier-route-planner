@@ -64,6 +64,17 @@ beforeEach(() => {
 });
 
 const onlineName = "Tampilkan peta jalan (online)";
+const geometryName = "Tampilkan geometri jalan (online)";
+const jr51 = {
+  benchmarkCaseId: "180001", distanceMatrixId: "60001",
+  inputHash: "662e0a2ae839ecff3e57da4676cbacc7c84f551746cca4f795ed358b7b4b29ba",
+  matrixHash: "12c97e1a5115e3b7eefacd1731218089d56ab286d83cc764fdc03c33a02818a7",
+};
+const mockGeometry = {
+  status: "ready", contract: "road-geometry/v1", provider: "just-routing", profile: "driving",
+  generatedAt: "2026-12-17T00:00:00.000Z", routeDataVersion: null, matrixDataVersion: null,
+  positions: [[-7, 110], [-7.015, 110.003], [-7, 110]],
+};
 const approval = {
   benchmarkCaseId: results.benchmarkCaseId,
   inputHash: results.inputHash,
@@ -89,6 +100,48 @@ async function openVisualization() {
   fireEvent.click(screen.getByRole("button", { name: buttonName }));
   return screen.findByRole("region", { name: "Peta snapshot Depot dan Order" });
 }
+
+it("requires a separate click per tour and reuses accepted geometry when toggling", async () => {
+  fetcher.mockResolvedValueOnce(Response.json({ data: { ...results, ...jr51 } }));
+  render(<OptimizationRouteVisualization attempt={{ ...attempt, benchmarkCaseId: jr51.benchmarkCaseId }} />);
+  const line = vi.spyOn(L.Polyline.prototype, "onAdd");
+  await openVisualization();
+  expect(fetcher).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("button", { name: onlineName })).not.toBeInTheDocument();
+  fetcher.mockResolvedValueOnce(Response.json({ data: mockGeometry }));
+  const geometryButton = screen.getByRole("button", { name: geometryName });
+  act(() => { geometryButton.click(); geometryButton.click(); });
+  expect(await screen.findByText(/Versi graf Route tidak dapat dibandingkan/)).toBeVisible();
+  expect((line.mock.instances.at(-1) as L.Polyline).getLatLngs()).toEqual([
+    mockGeometry.positions.map(([lat, lon]) => L.latLng(lat, lon)),
+  ]);
+  fireEvent.click(screen.getByRole("button", { name: "Hybrid NN + 2-Opt" }));
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(screen.getByText(/Ilustrasi urutan/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Nearest Neighbor" }));
+  expect(screen.getByText(/Versi graf Route tidak dapat dibandingkan/)).toBeVisible();
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(fetcher.mock.calls[1][1]?.body).toBe(JSON.stringify({
+    kind: "baseline", benchmarkCaseId: jr51.benchmarkCaseId, inputHash: jr51.inputHash,
+    distanceMatrixId: jr51.distanceMatrixId, matrixHash: jr51.matrixHash,
+  }));
+});
+
+it("aborts geometry on attempt change and ignores a late response", async () => {
+  const current = { ...attempt, benchmarkCaseId: jr51.benchmarkCaseId };
+  const { rerender } = render(<OptimizationRouteVisualization attempt={current} />);
+  fetcher.mockResolvedValueOnce(Response.json({ data: { ...results, ...jr51 } }));
+  await openVisualization();
+  let finish!: (response: Response) => void;
+  fetcher.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  fireEvent.click(screen.getByRole("button", { name: geometryName }));
+  const signal = fetcher.mock.calls[1][1]?.signal;
+  rerender(<OptimizationRouteVisualization attempt={{ ...current, id: "11" }} />);
+  expect(signal?.aborted).toBe(true);
+  await act(async () => { finish(Response.json({ data: mockGeometry })); });
+  expect(screen.queryByText(/Versi graf Route/)).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: buttonName })).toBeVisible();
+});
 
 it.each(["unknown", "benchmark hash", "matrix hash"])(
   "keeps the online control hidden for %s",
