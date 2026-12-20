@@ -48,7 +48,7 @@ function ScrollableTable({
       role="region"
       aria-label={label}
       tabIndex={0}
-      className={`overflow-auto rounded-lg border border-gray-200 focus-visible:outline-2 focus-visible:outline-brand-500 dark:border-gray-700 ${bounded ? "max-h-96" : ""}`}
+      className={`overflow-auto rounded-lg border border-gray-200 focus-visible:outline-2 focus-visible:outline-focus-ring dark:border-gray-700 ${bounded ? "max-h-96" : ""}`}
     >
       <Table className="border-separate border-spacing-0 text-left text-sm">
         <caption className="sr-only">{label}</caption>

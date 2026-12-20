@@ -2,6 +2,7 @@ import {
   act,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
 } from "@testing-library/react";
@@ -9,6 +10,8 @@ import * as L from "leaflet";
 import { useLayoutEffect } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import OptimizationRouteVisualization from "@/components/optimization/optimization-route-visualization";
+import { useRoadGeometry } from "@/components/optimization/use-road-geometry";
+import { optimizationVisualization } from "@/lib/validation/optimization-visualization";
 import {
   attemptId,
   attemptUuid,
@@ -19,7 +22,13 @@ import {
 } from "../fixtures/frozen-optimization";
 import type { StoredExperimentAttempt } from "@/lib/validation/optimization-result";
 
-const mocks = vi.hoisted(() => ({ replace: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  replace: vi.fn(),
+  approvals: [] as Record<string, string>[],
+}));
+vi.mock("@/components/optimization/approved-online-basemaps", () => ({
+  approvedOnlineBasemaps: mocks.approvals,
+}));
 vi.mock("next/navigation", () => {
   const router = { replace: mocks.replace };
   return { useRouter: () => router };
@@ -37,7 +46,7 @@ const results = {
   matrixHash: fixture.experiment.matrixHash,
   points: fixture.nodes,
   routes: { baseline, hybrid },
-  geometryUnavailable: "DISABLED",
+  geometryUnavailable: "DISABLED" as const,
 };
 const fetcher = vi.fn<typeof fetch>();
 const path =
@@ -53,7 +62,246 @@ beforeEach(() => {
   Object.defineProperty(L.Browser, "svg", { value: true });
   fetcher.mockReset();
   mocks.replace.mockClear();
+  mocks.approvals.length = 0;
   vi.stubGlobal("fetch", fetcher);
+});
+
+const onlineName = "Tampilkan peta jalan (online)";
+const geometryName = "Tampilkan geometri jalan (online)";
+const jr51 = {
+  benchmarkCaseId: "180001", distanceMatrixId: "60001",
+  inputHash: "662e0a2ae839ecff3e57da4676cbacc7c84f551746cca4f795ed358b7b4b29ba",
+  matrixHash: "12c97e1a5115e3b7eefacd1731218089d56ab286d83cc764fdc03c33a02818a7",
+};
+const mockGeometry = {
+  status: "ready", contract: "road-geometry/v1", provider: "just-routing", profile: "driving",
+  generatedAt: "2026-12-17T00:00:00.000Z", routeDataVersion: null, matrixDataVersion: null,
+  positions: [[-7, 110], [-7.015, 110.003], [-7, 110]],
+};
+const approval = {
+  benchmarkCaseId: results.benchmarkCaseId,
+  inputHash: results.inputHash,
+  distanceMatrixId: results.distanceMatrixId,
+  matrixHash: results.matrixHash,
+};
+
+it("ships only the individually approved JR51 snapshot", async () => {
+  const policy = await vi.importActual<
+    typeof import("@/components/optimization/approved-online-basemaps")
+  >("@/components/optimization/approved-online-basemaps");
+  expect(policy.approvedOnlineBasemaps).toEqual([
+    {
+      benchmarkCaseId: "180001",
+      inputHash: "662e0a2ae839ecff3e57da4676cbacc7c84f551746cca4f795ed358b7b4b29ba",
+      distanceMatrixId: "60001",
+      matrixHash: "12c97e1a5115e3b7eefacd1731218089d56ab286d83cc764fdc03c33a02818a7",
+    },
+  ]);
+});
+
+async function openVisualization() {
+  fireEvent.click(screen.getByRole("button", { name: buttonName }));
+  return screen.findByRole("region", { name: "Peta snapshot Depot dan Order" });
+}
+
+it.each([false, undefined, "unknown"])(
+  "keeps JR51 offline when readback capability is %s",
+  async (roadGeometryAvailable) => {
+    mocks.approvals.push(jr51);
+    fetcher.mockResolvedValueOnce(Response.json({
+      data: { ...results, ...jr51, roadGeometryAvailable },
+    }));
+    render(<OptimizationRouteVisualization attempt={{ ...attempt, benchmarkCaseId: jr51.benchmarkCaseId }} />);
+    await openVisualization();
+    expect(screen.queryByRole("button", { name: geometryName })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: onlineName })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Hybrid NN + 2-Opt" }));
+    expect(screen.getByText(/Ilustrasi urutan/)).toBeVisible();
+    expect(fetcher).toHaveBeenCalledOnce();
+  },
+);
+
+it("guards direct geometry handler calls after capability or attempt changes", async () => {
+  const offline = optimizationVisualization.parse({ ...results, ...jr51 });
+  const enabled = { ...offline, roadGeometryAvailable: true };
+  const { result, rerender, unmount } = renderHook(
+    (view) => useRoadGeometry(view, "baseline"), { initialProps: offline },
+  );
+  await act(() => result.current.load());
+  expect(fetcher).not.toHaveBeenCalled();
+  rerender(enabled);
+  const oldHandler = result.current.load;
+  rerender({ ...offline, attemptId: "11" });
+  await act(() => oldHandler());
+  await act(() => result.current.load());
+  rerender(enabled);
+  const unmountedHandler = result.current.load;
+  unmount();
+  await act(() => unmountedHandler());
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it("rejects a retained handler for a different tour, and cannot reuse an idle handler after completion", async () => {
+  const view = optimizationVisualization.parse({
+    ...results, ...jr51, roadGeometryAvailable: true,
+    routes: { baseline, hybrid: baseline },
+  });
+  const { result, rerender } = renderHook(
+    (kind: "baseline" | "hybrid") => useRoadGeometry(view, kind),
+    { initialProps: "baseline" },
+  );
+  const baselineHandler = result.current.load;
+  rerender("hybrid");
+  await act(() => baselineHandler());
+  expect(fetcher).not.toHaveBeenCalled();
+  fetcher.mockResolvedValueOnce(Response.json({ data: mockGeometry }));
+  const hybridHandler = result.current.load;
+  await act(() => hybridHandler());
+  await act(() => hybridHandler());
+  expect(fetcher).toHaveBeenCalledOnce();
+  expect(JSON.parse(fetcher.mock.calls[0][1]!.body as string).kind).toBe("hybrid");
+  rerender("baseline");
+  expect(result.current.state.status).toBe("idle");
+  fetcher.mockResolvedValueOnce(Response.json({ data: mockGeometry }));
+  await act(() => result.current.load());
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(fetcher.mock.calls[1][1]!.body as string).kind).toBe("baseline");
+});
+
+it("requires a separate click per tour and reuses accepted geometry when toggling", async () => {
+  fetcher.mockResolvedValueOnce(Response.json({ data: { ...results, roadGeometryAvailable: true } }));
+  render(<OptimizationRouteVisualization attempt={attempt} />);
+  const line = vi.spyOn(L.Polyline.prototype, "onAdd");
+  await openVisualization();
+  expect(fetcher).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("button", { name: onlineName })).not.toBeInTheDocument();
+  fetcher.mockResolvedValueOnce(Response.json({ data: mockGeometry }));
+  const geometryButton = screen.getByRole("button", { name: geometryName });
+  act(() => { geometryButton.click(); geometryButton.click(); });
+  expect(await screen.findByText(/Versi graf Route tidak dapat dibandingkan/)).toBeVisible();
+  expect((line.mock.instances.at(-1) as L.Polyline).getLatLngs()).toEqual([
+    mockGeometry.positions.map(([lat, lon]) => L.latLng(lat, lon)),
+  ]);
+  fireEvent.click(screen.getByRole("button", { name: "Hybrid NN + 2-Opt" }));
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(screen.getByText(/Ilustrasi urutan/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Nearest Neighbor" }));
+  expect(screen.getByText(/Versi graf Route tidak dapat dibandingkan/)).toBeVisible();
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(fetcher.mock.calls[1][1]?.body).toBe(JSON.stringify({
+    kind: "baseline", benchmarkCaseId: results.benchmarkCaseId, inputHash: results.inputHash,
+    distanceMatrixId: results.distanceMatrixId, matrixHash: results.matrixHash,
+  }));
+});
+
+it("aborts geometry on attempt change and ignores a late response", async () => {
+  const current = { ...attempt, benchmarkCaseId: jr51.benchmarkCaseId };
+  const { rerender } = render(<OptimizationRouteVisualization attempt={current} />);
+  fetcher.mockResolvedValueOnce(Response.json({ data: { ...results, ...jr51, roadGeometryAvailable: true } }));
+  await openVisualization();
+  let finish!: (response: Response) => void;
+  fetcher.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  fireEvent.click(screen.getByRole("button", { name: geometryName }));
+  const signal = fetcher.mock.calls[1][1]?.signal;
+  rerender(<OptimizationRouteVisualization attempt={{ ...current, id: "11" }} />);
+  expect(signal?.aborted).toBe(true);
+  await act(async () => { finish(Response.json({ data: mockGeometry })); });
+  expect(screen.queryByText(/Versi graf Route/)).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: buttonName })).toBeVisible();
+});
+
+it.each(["unknown", "benchmark hash", "matrix hash"])(
+  "keeps the online control hidden for %s",
+  async (reason) => {
+    if (reason !== "unknown")
+      mocks.approvals.push({
+        ...approval,
+        ...(reason === "benchmark hash"
+          ? { inputHash: "1".repeat(64) }
+          : { matrixHash: "2".repeat(64) }),
+      });
+    const tiles = vi.spyOn(L.TileLayer.prototype, "onAdd").mockImplementation(function (this: L.TileLayer) { return this; });
+    fetcher.mockResolvedValueOnce(Response.json({ data: results }));
+    render(<OptimizationRouteVisualization attempt={attempt} />);
+    await openVisualization();
+    expect(screen.queryByRole("button", { name: onlineName })).not.toBeInTheDocument();
+    expect(tiles).not.toHaveBeenCalled();
+  },
+);
+
+it("requires explicit consent, keeps the route, attributes OSM, and falls back on tile error", async () => {
+  mocks.approvals.push(approval);
+  // Do not create real tile images. Leaflet still mounts/removes the mocked layer.
+  const tiles = vi.spyOn(L.TileLayer.prototype, "onAdd").mockImplementation(function (this: L.TileLayer) { return this; });
+  const remove = vi.spyOn(L.TileLayer.prototype, "onRemove").mockImplementation(function (this: L.TileLayer) { return this; });
+  fetcher.mockResolvedValueOnce(Response.json({ data: results }));
+  render(<OptimizationRouteVisualization attempt={attempt} />);
+  const map = await openVisualization();
+  const button = screen.getByRole("button", { name: onlineName });
+  expect(button).toHaveAttribute("aria-pressed", "false");
+  expect(tiles).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  expect(button).toHaveAttribute("aria-pressed", "true");
+  expect(tiles).toHaveBeenCalledOnce();
+  const layer = tiles.mock.instances[0] as L.TileLayer;
+  expect(layer.options.referrerPolicy).toBe("strict-origin");
+  expect(layer.getAttribution?.()).toMatch(/OpenStreetMap.*contributors/);
+  // Leaflet deduplicates shared attribution between the snapshot and tiles.
+  expect(map.querySelector('a[href="https://www.openstreetmap.org/copyright"]')).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Hybrid NN + 2-Opt" }));
+  expect(screen.getByRole("region", { name: "Peta snapshot Depot dan Order" })).toBe(map);
+  expect(tiles).toHaveBeenCalledOnce();
+  act(() => { layer.fire("tileerror"); });
+  expect(remove).toHaveBeenCalledOnce();
+  expect(screen.getByText(/Peta jalan tidak dapat dimuat/)).toBeVisible();
+  expect(screen.getByRole("list", { name: "Urutan kunjungan pada peta" })).toBeVisible();
+});
+
+it("resets consent and removes the layer when the result changes", async () => {
+  mocks.approvals.push(approval);
+  const tiles = vi.spyOn(L.TileLayer.prototype, "onAdd").mockImplementation(function (this: L.TileLayer) { return this; });
+  const remove = vi.spyOn(L.TileLayer.prototype, "onRemove").mockImplementation(function (this: L.TileLayer) { return this; });
+  const { rerender } = render(<OptimizationRouteVisualization attempt={attempt} />);
+  fetcher.mockResolvedValueOnce(Response.json({ data: results }));
+  await openVisualization();
+  fireEvent.click(screen.getByRole("button", { name: onlineName }));
+  const next = {
+    ...attempt, id: "11", requestId: "11eecfa2-15c2-4aa0-8321-bebf49b03531",
+  };
+  rerender(<OptimizationRouteVisualization attempt={next} />);
+  expect(remove).toHaveBeenCalledOnce();
+  fetcher.mockResolvedValueOnce(Response.json({ data: { ...results, attemptId: next.id, requestId: next.requestId } }));
+  await openVisualization();
+  expect(screen.getByRole("button", { name: onlineName })).toHaveAttribute("aria-pressed", "false");
+  expect(tiles).toHaveBeenCalledOnce();
+});
+
+it.each([false, true])("falls back after eight seconds without retry (after prior load: %s)", async (afterLoad) => {
+  mocks.approvals.push(approval);
+  const tiles = vi.spyOn(L.TileLayer.prototype, "onAdd").mockImplementation(function (this: L.TileLayer) { return this; });
+  const remove = vi.spyOn(L.TileLayer.prototype, "onRemove").mockImplementation(function (this: L.TileLayer) { return this; });
+  fetcher.mockResolvedValueOnce(Response.json({ data: results }));
+  render(<OptimizationRouteVisualization attempt={attempt} />);
+  await openVisualization();
+  vi.useFakeTimers();
+  try {
+    const button = screen.getByRole("button", { name: onlineName });
+    fireEvent.click(button);
+    expect(screen.getByText(/Memuat peta jalan/)).toBeVisible();
+    if (afterLoad) {
+      const layer = tiles.mock.instances[0] as L.TileLayer;
+      act(() => { layer.fire("load"); });
+      expect(screen.queryByText(/Memuat peta jalan/)).not.toBeInTheDocument();
+      act(() => { layer.fire("loading"); });
+    }
+    act(() => vi.advanceTimersByTime(8_000));
+    expect(screen.getByText(/Peta jalan tidak dapat dimuat/)).toBeVisible();
+    expect(button).toHaveAttribute("aria-pressed", "false");
+    expect(tiles).toHaveBeenCalledOnce();
+    expect(remove).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 afterEach(() => {
   vi.restoreAllMocks();

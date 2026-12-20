@@ -20,6 +20,12 @@ export type MatrixQuotaLimits = {
 const reserveScript = `
 local usageKey = KEYS[1]
 local cooldownKey = KEYS[2]
+local onceKey = KEYS[3]
+local legacyOnceKey = KEYS[4]
+if onceKey and (redis.call("EXISTS", onceKey) == 1
+  or (legacyOnceKey and redis.call("EXISTS", legacyOnceKey) == 1)) then
+  return 0
+end
 if redis.call("EXISTS", cooldownKey) == 1 then
   return 0
 end
@@ -71,6 +77,9 @@ end
 local entry = ARGV[6] .. ":" .. reservationId
 if redis.call("ZADD", usageKey, "NX", string.format("%.0f", now), entry) ~= 1 then
   return redis.error_reply("Duplicate reservation")
+end
+if onceKey then
+  redis.call("SET", onceKey, "1")
 end
 -- Keep an extra millisecond because Redis key expiration uses millisecond precision.
 redis.call("PEXPIRE", usageKey, string.format("%.0f", retentionSeconds * 1000 + 1))
@@ -158,6 +167,7 @@ export function createDistanceMatrixQuota({
       provider: MatrixProviderId,
       limits: MatrixQuotaLimits,
       elements: number,
+      oneShot?: string,
     ): Promise<Reservation> {
       const {
         requests,
@@ -168,7 +178,9 @@ export function createDistanceMatrixQuota({
         elements: elementLimit,
         elementWindowSeconds,
       } = limits;
+      const routeKey = oneShot?.match(/^[1-9]\d{0,19}:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}:(?:baseline|hybrid))$/u);
       if (
+        (oneShot !== undefined && !routeKey) ||
         ![requests, requestWindowSeconds, requestsPerSecond, elements].every(
           isPositiveInteger,
         ) ||
@@ -188,7 +200,11 @@ export function createDistanceMatrixQuota({
       try {
         const result = await execute(
           reserveScript,
-          [keys.usage, keys.cooldown],
+          !routeKey ? [keys.usage, keys.cooldown] : [
+            keys.usage, keys.cooldown, `crp:distance-matrix:{${provider}}:route:${oneShot}`,
+            // Honor reservations made before the experiment ID was added to the key.
+            `crp:distance-matrix:{${provider}}:route:${routeKey[1]}`,
+          ],
           [
             requests,
             requestWindowSeconds,

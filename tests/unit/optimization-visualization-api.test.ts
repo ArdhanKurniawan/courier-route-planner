@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/experiments/[id]/attempts/[requestId]/visualization/route";
 import { HttpError } from "@/lib/http/request-security";
+import { POST } from "@/app/api/experiments/[id]/attempts/[requestId]/road-geometry/route";
 import {
   attemptId,
   attemptUuid,
@@ -56,7 +57,7 @@ async function read(query = "", id = experimentId, requestId = attemptUuid) {
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubGlobal("fetch", fakes.network);
-  fakes.auth.mockResolvedValue({});
+  fakes.auth.mockResolvedValue({ origin: "https://testing.example.test" });
   fakes.cases.findById.mockResolvedValue(fixture.archived);
   fakes.matrices.findById.mockResolvedValue(fixture.matrix);
   fakes.results.findExperiment.mockResolvedValue(fixture.experiment);
@@ -68,6 +69,71 @@ afterEach(() => {
   expect(fakes.results.appendExperiment).not.toHaveBeenCalled();
   expect(fakes.network).not.toHaveBeenCalled();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+function enableRoadGeometry() {
+  for (const [key, value] of Object.entries({
+    APP_ENV: "testing",
+    NODE_ENV: "production",
+    VERCEL: "1",
+    VERCEL_ENV: "preview",
+    VERCEL_TARGET_ENV: "preview",
+    VERCEL_GIT_COMMIT_REF: "testing",
+    DISTANCE_MATRIX_JUST_ROUTING_API_KEY: "synthetic-key",
+    ROAD_GEOMETRY_JUST_ROUTING_VERIFIED: "1",
+    ROAD_GEOMETRY_EXPERIMENT_ID: undefined,
+    ROAD_GEOMETRY_ATTEMPT_REQUEST_ID: undefined,
+  })) vi.stubEnv(key, value);
+}
+
+it("advertises different verified stored experiments and attempts with one flag", async () => {
+  enableRoadGeometry();
+  for (const [id, requestId] of [
+    [experimentId, attemptUuid],
+    [experimentId, "4081d131-7d98-451c-bb98-d7e1bae77a3f"],
+    ["16", attemptUuid],
+  ]) {
+    fakes.results.findExperiment.mockResolvedValue({ ...fixture.experiment, id });
+    fakes.results.findAttemptByRequestId.mockResolvedValue({
+      ...fixture.attempt, experimentId: id, requestId,
+    });
+    const response = await read("", id, requestId);
+    expect(response.status).toBe(200);
+    expect((await response.json()).data).toMatchObject({
+      experimentId: id, requestId, roadGeometryAvailable: true,
+    });
+  }
+});
+
+it("advertises only eligible academic Production results and fails closed before dispatch", async () => {
+  enableRoadGeometry();
+  vi.stubEnv("APP_ENV", "production");
+  vi.stubEnv("VERCEL_ENV", "production");
+  vi.stubEnv("VERCEL_TARGET_ENV", "production");
+  vi.stubEnv("VERCEL_GIT_COMMIT_REF", "main");
+  expect((await (await read()).json()).data.roadGeometryAvailable).toBe(false);
+  function post() {
+    return POST(new Request("https://testing.example.test" + path, {
+      method: "POST",
+      headers: { origin: "https://testing.example.test", host: "testing.example.test", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        kind: "baseline", benchmarkCaseId: fixture.experiment.benchmarkCaseId,
+        distanceMatrixId: fixture.experiment.distanceMatrixId,
+        inputHash: fixture.experiment.inputHash, matrixHash: fixture.experiment.matrixHash,
+      }),
+    }), { params: Promise.resolve({ id: experimentId, requestId: attemptUuid }) });
+  }
+  expect((await (await post()).json()).data.reason).toBe("DISABLED");
+  vi.stubEnv("DISTANCE_MATRIX_PRODUCTION_ACADEMIC", "1");
+  vi.stubEnv("DATABASE_URL", "mysql://app:synthetic@production.example.test:4000/courier_route_planner_production");
+  vi.stubEnv("DISTANCE_MATRIX_JUST_ROUTING_MAX_POINTS", "3");
+  expect((await (await read()).json()).data.roadGeometryAvailable).toBe(false);
+  expect((await (await post()).json()).data.reason).toBe("NOT_APPROVED");
+  vi.stubEnv("DISTANCE_MATRIX_JUST_ROUTING_MAX_POINTS", "11");
+  expect((await (await read()).json()).data.roadGeometryAvailable).toBe(true);
+  fakes.matrices.findById.mockResolvedValue({ ...fixture.matrix, matrixHash: "0".repeat(64) });
+  expect((await post()).status).toBe(409);
 });
 
 it("reads only the scoped frozen result, preserving the directed closed tours", async () => {
@@ -85,6 +151,7 @@ it("reads only the scoped frozen result, preserving the directed closed tours", 
     points: fixture.nodes,
     routes: { baseline, hybrid },
     geometryUnavailable: "DISABLED",
+    roadGeometryAvailable: false,
   });
   expect(fakes.results.findAttemptByRequestId).toHaveBeenCalledWith(
     experimentId,
@@ -105,6 +172,7 @@ it.each([401, 403])(
     const res = await read();
     expect(res.status).toBe(status);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect((await res.json()).data).toBeUndefined();
     expect(fakes.results.findExperiment).not.toHaveBeenCalled();
   },
 );

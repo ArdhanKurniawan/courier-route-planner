@@ -99,6 +99,7 @@ it.each([baseline, hybrid].map((tour) => ({ tour })))(
     });
     expect(result).toEqual({
       status: "ready",
+      routeDataVersion: null,
       positions: ordered.map(({ latitude, longitude }) => [
         latitude,
         longitude,

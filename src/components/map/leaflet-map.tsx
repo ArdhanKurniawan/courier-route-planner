@@ -7,6 +7,8 @@ import type { MapPosition, ScenarioMapData } from "./map-data";
 import type { DummyPreview } from "@/lib/validation/dummy-preview";
 import { localMapDemoId } from "@/lib/validation/map-road-route";
 
+const frozenBasemapTimeoutMs = 8_000;
+type BasemapStatus = "ready" | "unavailable";
 const tileUrl = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const attribution =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
@@ -93,6 +95,8 @@ type MapProps =
       data: ScenarioMapData;
       preview?: never;
       frozen?: never;
+      onlineBasemap?: never;
+      onBasemapStatus?: never;
       routePositions?: MapPosition[];
       visitOrder?: readonly string[];
     }
@@ -100,11 +104,15 @@ type MapProps =
       preview: DummyPreview;
       data?: never;
       frozen?: never;
+      onlineBasemap?: never;
+      onBasemapStatus?: never;
       routePositions?: never;
       visitOrder?: never;
     }
   | {
       frozen: SnapshotLocations;
+      onlineBasemap?: boolean;
+      onBasemapStatus?: (status: BasemapStatus) => void;
       data?: never;
       preview?: never;
       routePositions: MapPosition[];
@@ -212,6 +220,8 @@ export default function LeafletMap({
   preview,
   routePositions,
   visitOrder,
+  onlineBasemap,
+  onBasemapStatus,
 }: MapProps) {
   const container = useRef<HTMLDivElement>(null);
   const mapInstance = useRef<L.Map | null>(null);
@@ -268,6 +278,43 @@ export default function LeafletMap({
       map.remove();
     };
   }, [locations, scenarioId, frozen, preview]);
+
+  useEffect(() => {
+    const map = mapInstance.current;
+    if (!map || !frozen || !onlineBasemap || !frozen.depot.position) return;
+
+    // An opted-in frozen map owns its tile layer separately from markers and
+    // lines, so switching between NN and Hybrid does not restart tile loading.
+    const layer = L.tileLayer(tileUrl, {
+      attribution,
+      maxZoom: 19,
+      keepBuffer: 0,
+      referrerPolicy: "strict-origin",
+    });
+    let failed = false;
+    let timeout: number | undefined;
+    function loading() {
+      window.clearTimeout(timeout);
+      timeout = window.setTimeout(unavailable, frozenBasemapTimeoutMs);
+    }
+    function unavailable() {
+      if (failed) return;
+      failed = true;
+      window.clearTimeout(timeout);
+      layer.remove();
+      onBasemapStatus?.("unavailable");
+    }
+    function loaded() {
+      window.clearTimeout(timeout);
+      if (!failed) onBasemapStatus?.("ready");
+    }
+    loading();
+    layer.on("loading", loading).on("load", loaded).on("tileerror", unavailable).addTo(map);
+    return () => {
+      window.clearTimeout(timeout);
+      layer.off("loading", loading).off("load", loaded).off("tileerror", unavailable).remove();
+    };
+  }, [frozen, onlineBasemap, onBasemapStatus]);
 
   useEffect(() => {
     if (!locations || !orderMarkers.current) return;

@@ -1,4 +1,5 @@
 "use client";
+import ScrollableTable from "@/components/common/scrollable-table";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
@@ -172,7 +173,7 @@ export default function DepotManager({ initial }: { initial?: DepotDTO } = {}) {
     }
   }
   const action =
-    "rounded-lg border border-gray-300 px-3 py-2 text-sm disabled:opacity-50 dark:border-gray-700";
+    "admin-secondary-action";
   const form = (
     <DepotForm
       key={selected?.id ?? "new"}
@@ -194,14 +195,14 @@ export default function DepotManager({ initial }: { initial?: DepotDTO } = {}) {
         Muat ulang daftar
       </button>
       {error && (
-        <p role="alert" className="text-sm text-error-600 dark:text-error-400">
+        <p role="alert" className="text-sm text-danger-content">
           {error}
         </p>
       )}
       {notice && (
         <p
           role="status"
-          className="text-sm text-success-600 dark:text-success-400"
+          className="text-sm text-success-content"
         >
           {notice}
         </p>
@@ -212,7 +213,7 @@ export default function DepotManager({ initial }: { initial?: DepotDTO } = {}) {
       ) : rows.length === 0 ? (
         <p>Belum ada depot.</p>
       ) : (
-        <div className="overflow-x-auto">
+        <ScrollableTable label="Daftar depot">
           <table className="w-full text-left text-sm">
             <caption className="sr-only">Daftar depot</caption>
             <thead>
@@ -278,9 +279,9 @@ export default function DepotManager({ initial }: { initial?: DepotDTO } = {}) {
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollableTable>
       )}
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
         <button
           type="button"
           disabled={loading || pending || !after}

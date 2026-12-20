@@ -1,15 +1,26 @@
 "use client";
-import { useRef, useState, type FormEvent } from "react";
+import { patternLabels } from "./scenario-labels";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { DepotDTO } from "@/lib/validation/depot";
 import {
   distributionPatterns,
   parseScenarioInput,
-  type ScenarioDTO,
+  type ScenarioSummary,
   type ScenarioInput,
 } from "@/lib/validation/scenario";
 
+const fieldLabels: Record<string, string> = {
+  name: "Nama Scenario",
+  depotId: "Nama Gudang",
+  distributionPattern: "Pola Sebaran Pelanggan",
+  customerCount: "Target Pelanggan",
+  radiusMinM: "Radius minimum",
+  radiusMaxM: "Radius maksimum",
+  generationSeed: "Angka Acuan",
+};
+const optionalKeys = ["radiusMinM", "radiusMaxM", "generationSeed"];
 type Props = {
-  initial: ScenarioDTO | null;
+  initial: ScenarioSummary | null;
   pending: boolean;
   blocked: boolean;
   depots: DepotDTO[];
@@ -41,6 +52,20 @@ export default function ScenarioForm({
   const [maximum, setMaximum] = useState(initial?.radiusMaxM?.toString() ?? "");
   const [seed, setSeed] = useState(initial?.generationSeed ?? "");
   const [error, setError] = useState("");
+  const nameField = useRef<HTMLInputElement>(null);
+  const options = useRef<HTMLDetailsElement>(null);
+  const hasOptions =
+    initial != null &&
+    [initial.radiusMinM, initial.radiusMaxM, initial.generationSeed].some(
+      (value) => value !== null,
+    );
+  useEffect(() => {
+    if (options.current && optionalKeys.some((key) => fieldErrors[key]))
+      options.current.open = true;
+  }, [fieldErrors]);
+  useEffect(() => {
+    if (initial) nameField.current?.focus();
+  }, [initial]);
   const choices = depots.filter(
     (depot) => depot.isActive || depot.id === initial?.depotId,
   );
@@ -71,8 +96,9 @@ export default function ScenarioForm({
         generationSeed: seed.trim() === "" ? null : seed.trim(),
       });
     } catch {
+      if (options.current) options.current.open = true;
       setError(
-        "Periksa depot, nama, pola, jumlah pelanggan, radius minimum/maksimum, dan seed.",
+        "Periksa nama, gudang dan target pelanggan. Radius maksimum harus sama atau lebih besar dari radius minimum. Gunakan bilangan bulat untuk angka acuan.",
       );
       return;
     }
@@ -85,15 +111,20 @@ export default function ScenarioForm({
     }
   }
   const field =
-    "w-full rounded-lg border border-gray-300 bg-transparent px-3 py-2 dark:border-gray-700";
+    "w-full scroll-mt-24 rounded-lg border border-gray-300 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-focus-ring dark:border-gray-600 dark:bg-gray-900";
   return (
-    <form aria-label="Form scenario" onSubmit={submit} className="space-y-4">
+    <form
+      aria-label="Form scenario"
+      onSubmit={submit}
+      className="space-y-4 border-t border-gray-200 pt-5 dark:border-gray-700"
+    >
       <h3 className="text-lg font-medium">
-        {initial ? "Edit scenario" : "Tambah scenario"}
+        {initial ? "Ubah Scenario" : "Tambah Scenario"}
       </h3>
       <p className="text-sm">
-        Status: draft (hanya baca). Jumlah pelanggan adalah konfigurasi, bukan
-        jumlah Order aktual.
+        {initial
+          ? "Anda dapat mengubah rencana ini. Salinan yang telah disimpan tidak ikut berubah."
+          : "Beri nama rencana dan pilih gudang aktif sebagai tempat berangkat dan kembali."}
       </p>
       <fieldset
         disabled={pending || blocked || depotLoading || depotError}
@@ -101,10 +132,10 @@ export default function ScenarioForm({
       >
         <div>
           <label htmlFor="scenario-name" className="mb-1 block text-sm">
-            Nama
+            Nama Scenario
           </label>
           <input
-            id="scenario-name"
+            id="scenario-name" ref={nameField}
             required
             maxLength={255}
             value={name}
@@ -114,7 +145,7 @@ export default function ScenarioForm({
         </div>
         <div>
           <label htmlFor="scenario-depot" className="mb-1 block text-sm">
-            Depot
+            Nama Gudang
           </label>
           <select
             id="scenario-depot"
@@ -123,9 +154,15 @@ export default function ScenarioForm({
             onChange={(e) => setDepotId(e.target.value)}
             className={field}
           >
-            <option value="">Pilih depot aktif</option>
+            <option value="">Pilih gudang aktif</option>
             {retained && (
-              <option value={depotId}>Depot {depotId} (dipertahankan)</option>
+              <option value={depotId}>
+                {initial?.depotId === depotId
+                  ? initial.depotName +
+                    (initial.depotIsActive ? "" : " (nonaktif)")
+                  : "Gudang " + depotId}{" "}
+                (dipertahankan)
+              </option>
             )}
             {choices.map((depot) => (
               <option key={depot.id} value={depot.id}>
@@ -137,7 +174,7 @@ export default function ScenarioForm({
         </div>
         <div>
           <label htmlFor="scenario-pattern" className="mb-1 block text-sm">
-            Pola distribusi
+            Pola Sebaran Pelanggan
           </label>
           <select
             id="scenario-pattern"
@@ -147,17 +184,18 @@ export default function ScenarioForm({
           >
             {distributionPatterns.map((value) => (
               <option key={value} value={value}>
-                {value}
+                {patternLabels[value]}
               </option>
             ))}
           </select>
         </div>
         <div>
           <label htmlFor="scenario-count" className="mb-1 block text-sm">
-            Jumlah pelanggan (konfigurasi)
+            Target Pelanggan
           </label>
           <input
             id="scenario-count"
+            aria-describedby="scenario-count-help"
             type="number"
             min="0"
             max="2147483647"
@@ -167,57 +205,87 @@ export default function ScenarioForm({
             onChange={(e) => setCount(e.target.value)}
             className={field}
           />
+          <p
+            id="scenario-count-help"
+            className="mt-1 text-sm text-gray-600 dark:text-gray-400"
+          >
+            Jumlah yang direncanakan. Anda tetap dapat menambahkan pesanan
+            melebihi target.
+          </p>
         </div>
-        <div>
-          <label htmlFor="scenario-minimum" className="mb-1 block text-sm">
-            Radius minimum (m)
-          </label>
-          <input
-            id="scenario-minimum"
-            type="number"
-            min="0"
-            max="2147483647"
-            step="1"
-            value={minimum}
-            onChange={(e) => setMinimum(e.target.value)}
-            className={field}
-          />
-        </div>
-        <div>
-          <label htmlFor="scenario-maximum" className="mb-1 block text-sm">
-            Radius maksimum (m)
-          </label>
-          <input
-            id="scenario-maximum"
-            type="number"
-            min="0"
-            max="2147483647"
-            step="1"
-            value={maximum}
-            onChange={(e) => setMaximum(e.target.value)}
-            className={field}
-          />
-        </div>
-        <div className="sm:col-span-2">
-          <label htmlFor="scenario-seed" className="mb-1 block text-sm">
-            Seed (opsional, bilangan bulat)
-          </label>
-          <input
-            id="scenario-seed"
-            type="text"
-            inputMode="numeric"
-            maxLength={20}
-            value={seed}
-            onChange={(e) => setSeed(e.target.value)}
-            className={field}
-          />
-        </div>
-        <div className="flex gap-3 sm:col-span-2">
+        <details
+          ref={options}
+          open={hasOptions}
+          onInvalidCapture={(event) => {
+            event.currentTarget.open = true;
+          }}
+          className="rounded-xl border border-gray-200 p-4 sm:col-span-2 dark:border-gray-700"
+        >
+          <summary className="cursor-pointer font-medium">
+            Pengaturan Simulasi (Opsional)
+          </summary>
+          <p className="mt-2 text-sm">
+            Untuk simulasi, Anda dapat membatasi jarak titik dari gudang.
+            Kosongkan jika tidak diperlukan.
+          </p>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="scenario-minimum" className="mb-1 block text-sm">
+                Radius minimum (m)
+              </label>
+              <input
+                id="scenario-minimum"
+                type="number"
+                min="0"
+                max="2147483647"
+                step="1"
+                value={minimum}
+                onChange={(e) => setMinimum(e.target.value)}
+                className={field}
+              />
+            </div>
+            <div>
+              <label htmlFor="scenario-maximum" className="mb-1 block text-sm">
+                Radius maksimum (m)
+              </label>
+              <input
+                id="scenario-maximum"
+                type="number"
+                min="0"
+                max="2147483647"
+                step="1"
+                value={maximum}
+                onChange={(e) => setMaximum(e.target.value)}
+                className={field}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="scenario-seed" className="mb-1 block text-sm">
+                Angka Acuan (Seed)
+              </label>
+              <input
+                id="scenario-seed"
+                aria-describedby="scenario-seed-help"
+                type="text"
+                inputMode="numeric"
+                maxLength={20}
+                value={seed}
+                onChange={(e) => setSeed(e.target.value)}
+                className={field}
+              />
+              <p id="scenario-seed-help" className="mt-1 text-sm">
+                Gunakan bilangan bulat untuk membantu mengulangi simulasi dengan
+                pengaturan yang sama.
+              </p>
+            </div>
+          </div>
+        </details>
+        <div className="flex flex-wrap gap-3 sm:col-span-2">
           <button
             type="submit"
-            className="rounded-lg bg-brand-500 px-4 py-2 text-sm text-white disabled:opacity-50"
+            className="rounded-lg bg-brand-600 px-4 py-2 text-sm text-white disabled:opacity-50"
           >
-            {initial ? "Simpan perubahan" : "Tambah scenario"}
+            {initial ? "Simpan perubahan" : "Tambah Scenario"}
           </button>
           <button
             type="button"
@@ -227,25 +295,28 @@ export default function ScenarioForm({
             }}
             className="rounded-lg border border-gray-300 px-4 py-2 text-sm dark:border-gray-700"
           >
-            Batalkan
+            Batal
           </button>
         </div>
       </fieldset>
-      {depotLoading && <p role="status">Memuat pilihan depot…</p>}
+      {depotLoading && <p role="status">Memuat pilihan gudang…</p>}
       {depotError && (
         <p role="alert">
-          Pilihan depot belum dapat dimuat. Muat ulang pilihan depot.
+          Pilihan gudang belum dapat dimuat. Muat ulang pilihan gudang.
         </p>
       )}
       {error && (
-        <p role="alert" className="text-sm text-error-600 dark:text-error-400">
+        <p role="alert" className="text-sm text-error-700 dark:text-error-300">
           {error}
         </p>
       )}
       {Object.keys(fieldErrors).length > 0 && (
         <p role="alert">
-          Data ditolak server. Periksa field:{" "}
-          {Object.keys(fieldErrors).join(", ")}.
+          Periksa kembali isian{" "}
+          {Object.keys(fieldErrors)
+            .map((key) => fieldLabels[key])
+            .join(", ")}
+          .
         </p>
       )}
     </form>

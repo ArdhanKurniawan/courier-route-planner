@@ -11,6 +11,7 @@ import {
 function repository(): ScenarioRepository {
   return {
     list: vi.fn(async () => [row]),
+    listSummaries: vi.fn(async () => []),
     findById: vi.fn(async () => row),
     insert: vi.fn(async () => row.id),
     update: vi.fn(async () => 1),

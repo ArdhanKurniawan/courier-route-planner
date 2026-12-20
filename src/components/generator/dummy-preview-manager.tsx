@@ -20,7 +20,7 @@ const LeafletMap = dynamic(() => import("@/components/map/leaflet-map"), {
 });
 
 const controlClass =
-  "min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-gray-900 focus:outline-2 focus:outline-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white";
+  "min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-gray-900 focus:outline-2 focus:outline-focus-ring dark:border-gray-700 dark:bg-gray-900 dark:text-white";
 const actionClass =
   "inline-flex min-h-11 items-center rounded-lg px-4 font-medium focus-visible:outline-2 focus-visible:outline-offset-2";
 const formFields = [

@@ -68,7 +68,7 @@ export default function DepotForm({
     }
   }
   const field =
-    "w-full rounded-lg border border-gray-300 bg-transparent px-3 py-2 dark:border-gray-700";
+    "admin-field";
   return (
     <form aria-label="Form depot" onSubmit={submit} className="space-y-4">
       <h3 className="text-lg font-medium">
@@ -147,10 +147,10 @@ export default function DepotForm({
           />
           Aktif
         </label>
-        <div className="flex gap-3 sm:col-span-2">
+        <div className="flex flex-wrap gap-3 sm:col-span-2">
           <button
             type="submit"
-            className="rounded-lg bg-brand-500 px-4 py-2 text-sm text-white disabled:opacity-50"
+            className="min-h-11 rounded-lg bg-brand-500 px-4 py-2 text-sm text-white enabled:hover:bg-brand-600 disabled:opacity-50"
           >
             {initial ? "Simpan perubahan" : "Tambah depot"}
           </button>
@@ -160,14 +160,14 @@ export default function DepotForm({
               reset();
               onCancel();
             }}
-            className="rounded-lg border border-gray-300 px-4 py-2 text-sm dark:border-gray-700"
+            className="admin-secondary-action"
           >
             Batalkan
           </button>
         </div>
       </fieldset>
       {error && (
-        <p role="alert" className="text-sm text-error-600 dark:text-error-400">
+        <p role="alert" className="text-sm text-danger-content">
           {error}
         </p>
       )}

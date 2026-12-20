@@ -1,5 +1,6 @@
 "use client";
 
+import ScrollableTable from "@/components/common/scrollable-table";
 import { useEffect, useId, useRef, useState } from "react";
 import ComponentCard from "@/components/common/ComponentCard";
 import FormalHistoryDetailPanel, { type FormalDetailState } from "./formal-history-detail-panel";
@@ -115,7 +116,7 @@ function FormalHistoryList() {
 
   return (
     <>
-      <div className="overflow-x-auto">
+      <ScrollableTable label="Riwayat eksperimen formal">
       <table className="w-full whitespace-nowrap text-sm">
         <caption className="sr-only">Hingga {formalHistoryListLimit} batch formal tersimpan terbaru</caption>
         <thead className="bg-gray-50 dark:bg-gray-900">
@@ -158,7 +159,7 @@ function FormalHistoryList() {
           ))}
         </tbody>
       </table>
-      </div>
+      </ScrollableTable>
       {detail && <FormalHistoryDetailPanel
         key={identityKey(detail.identity)}
         id={detailId}

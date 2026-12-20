@@ -2,18 +2,28 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import ScenarioManager from "@/components/scenarios/scenario-manager";
 import ScenarioForm from "@/components/scenarios/scenario-form";
-import { scenarioDtoFixture as dto } from "../fixtures/scenario";
+import {
+  scenarioInput,
+  scenarioDtoFixture as base,
+} from "../fixtures/scenario";
 const navigation = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => navigation }));
 const depot = {
-  id: "9007199254740993",
+  id: "9007199254740994",
   name: "Synthetic Depot",
   address: null,
   latitude: 0,
   longitude: 0,
   isActive: true,
-  createdAt: dto.createdAt,
-  updatedAt: dto.updatedAt,
+  createdAt: base.createdAt,
+  updatedAt: base.updatedAt,
+};
+const dto = {
+  ...base,
+  depotName: "Gudang Timur",
+  depotIsActive: false,
+  savedCopyCount: "0",
+  lastFrozenAt: null,
 };
 let scenarios: unknown[],
   mutation: Response | Error,
@@ -44,7 +54,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 async function loaded() {
-  await screen.findByRole("button", { name: "Edit Synthetic Scenario" });
+  await screen.findByRole("button", { name: "Ubah Synthetic Scenario" });
 }
 describe("Scenario admin UI", () => {
   it("loads a Scenario list and active Depot choices without mutation", async () => {
@@ -53,15 +63,85 @@ describe("Scenario admin UI", () => {
     expect(
       screen.getByRole("table", { name: "Daftar scenario" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Preview Freeze Synthetic Scenario" }))
-      .toHaveAttribute("href", "/scenarios/" + dto.id + "/freeze");
+    expect(
+      screen.getByRole("link", {
+        name: "Tinjau & Simpan Salinan Synthetic Scenario",
+      }),
+    ).toHaveAttribute("href", "/scenarios/" + dto.id + "/freeze");
     expect(
       await screen.findByRole("option", { name: "Synthetic Depot" }),
     ).toBeInTheDocument();
+    expect(calls[0].url).toBe("/api/scenarios?view=summary");
+    expect(screen.getByText("Gudang Timur")).toBeInTheDocument();
+    expect(screen.getByText("Nonaktif")).toBeVisible();
+    expect(screen.getByText("Belum ada")).toBeVisible();
+    expect(screen.getByText("—")).toBeVisible();
+    expect(screen.queryByText(/draft/i)).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "Status" })).toBeNull();
     expect(calls.every((c) => !c.init?.method || c.init.method === "GET")).toBe(
       true,
     );
   });
+  it("refreshes authoritative copy counts on return including back/forward cache and converts UTC to WIB", async () => {
+    const first = render(<ScenarioManager />);
+    await loaded();
+    first.unmount();
+    scenarios = [
+      { ...dto, savedCopyCount: "1", lastFrozenAt: "2026-12-17T18:15:00.000Z" },
+    ];
+    render(<ScenarioManager />);
+    await screen.findByText("1 salinan");
+    expect(screen.getByText(/18 Des 2026.*01[.:]15 WIB/)).toHaveAttribute(
+      "dateTime",
+      "2026-12-17T18:15:00.000Z",
+    );
+    scenarios = [
+      { ...dto, savedCopyCount: "3", lastFrozenAt: "2026-12-18T03:15:00.000Z" },
+    ];
+    fireEvent(window, new PageTransitionEvent("pageshow", { persisted: true }));
+    await screen.findByText("3 salinan");
+    expect(calls.filter((c) => c.url.includes("view=summary"))).toHaveLength(3);
+    expect(
+      calls.every((c) => c.init?.cache === "no-store" && !c.init.method),
+    ).toBe(true);
+  });
+
+  it("never renders a broken summary as empty data or zero copies", async () => {
+    scenarios = [{ ...dto, savedCopyCount: "4" }];
+    render(<ScenarioManager />);
+    await screen.findByRole("alert");
+    expect(screen.queryByText(/Belum ada/)).toBeNull();
+  });
+
+  it("opens optional settings for stored values including zero and for rejected fields", async () => {
+    scenarios = [{ ...dto, radiusMaxM: null, generationSeed: null }];
+    render(<ScenarioManager />);
+    await loaded();
+    expect(
+      screen.getByText("Pengaturan Simulasi (Opsional)").closest("details"),
+    ).not.toHaveAttribute("open");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Ubah Synthetic Scenario" }),
+    );
+    const panel = screen
+      .getByText("Pengaturan Simulasi (Opsional)")
+      .closest("details")!;
+    expect(panel.open).toBe(true);
+    panel.open = false;
+    mutation = Response.json(
+      {
+        error: {
+          code: "INVALID_INPUT",
+          fieldErrors: { generationSeed: ["private"] },
+        },
+      },
+      { status: 400 },
+    );
+    fireEvent.submit(screen.getByRole("form", { name: "Form scenario" }));
+    await screen.findByText("Periksa kembali isian Angka Acuan.");
+    await waitFor(() => expect(panel.open).toBe(true));
+  });
+
   it("shows the empty state without fabricated rows", async () => {
     scenarios = [];
     render(<ScenarioManager />);
@@ -72,7 +152,7 @@ describe("Scenario admin UI", () => {
     render(<ScenarioManager />);
     expect(screen.getByText("Memuat scenario…")).toBeInTheDocument();
     await screen.findByText(
-      "Daftar scenario belum dapat dimuat. Silakan coba muat ulang.",
+      "Daftar Scenario dan informasi salinan belum dapat dimuat. Silakan muat ulang.",
     );
     fireEvent.click(screen.getByRole("button", { name: "Muat ulang daftar" }));
     await loaded();
@@ -81,16 +161,18 @@ describe("Scenario admin UI", () => {
   it("creates a draft configuration once despite repeated form submission", async () => {
     render(<ScenarioManager />);
     await loaded();
-    fireEvent.change(screen.getByLabelText("Nama"), {
+    fireEvent.change(screen.getByLabelText("Nama Scenario"), {
       target: { value: "New scenario" },
     });
-    fireEvent.change(screen.getByLabelText("Depot"), {
+    fireEvent.change(screen.getByLabelText("Nama Gudang"), {
       target: { value: depot.id },
     });
     const form = screen.getByRole("form", { name: "Form scenario" });
     fireEvent.submit(form);
     fireEvent.submit(form);
-    await screen.findByText("Perubahan scenario tersimpan.");
+    await screen.findByText(
+      "Scenario berhasil ditambahkan. Tambahkan pesanan melalui menu Orders.",
+    );
     const writes = calls.filter((call) => call.init?.method === "POST");
     expect(writes).toHaveLength(1);
     expect(JSON.parse(writes[0].init!.body as string)).toEqual({
@@ -115,10 +197,12 @@ describe("Scenario admin UI", () => {
     fireEvent.click(screen.getByRole("button", { name: "Berikutnya" }));
     await waitFor(() =>
       expect(
-        calls.some((call) => call.url === "/api/scenarios?after=" + dto.id),
+        calls.some(
+          (call) => call.url === "/api/scenarios?view=summary&after=" + dto.id,
+        ),
       ).toBe(true),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Depot berikutnya" }));
+    fireEvent.click(screen.getByRole("button", { name: "Gudang berikutnya" }));
     await waitFor(() =>
       expect(
         calls.some(
@@ -128,6 +212,27 @@ describe("Scenario admin UI", () => {
     );
     expect(calls.some((call) => call.init?.method)).toBe(false);
   });
+  it("names the depot pager and directs focus to rejected edits", async () => {
+    mutation = Response.json(
+      { error: { code: "INVALID_DEPOT" } },
+      { status: 409 },
+    );
+    render(<ScenarioManager />);
+    await loaded();
+    expect(
+      screen.getByRole("group", { name: "Paginasi pilihan gudang" }),
+    ).toBeVisible();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Ubah Synthetic Scenario" }),
+    );
+    fireEvent.submit(screen.getByRole("form", { name: "Form scenario" }));
+    await waitFor(() => {
+      const alert = screen.getByRole("alert");
+      expect(alert).toHaveTextContent("Pilih gudang yang tersedia dan aktif.");
+      expect(alert).toHaveFocus();
+    });
+  });
+
   it("shows bounded server field errors without exposing provider details", async () => {
     mutation = Response.json(
       {
@@ -141,10 +246,10 @@ describe("Scenario admin UI", () => {
     render(<ScenarioManager />);
     await loaded();
     fireEvent.click(
-      screen.getByRole("button", { name: "Edit Synthetic Scenario" }),
+      screen.getByRole("button", { name: "Ubah Synthetic Scenario" }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Simpan perubahan" }));
-    await screen.findByText("Data ditolak server. Periksa field: name.");
+    await screen.findByText("Periksa kembali isian Nama Scenario.");
     expect(
       screen.queryByText("synthetic provider detail"),
     ).not.toBeInTheDocument();
@@ -163,16 +268,24 @@ describe("Scenario admin UI", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Hapus Synthetic Scenario" }),
     );
-    await screen.findByText("Perubahan scenario tersimpan.");
+    await screen.findByText("Scenario berhasil dihapus.");
     expect(calls.filter((c) => c.init?.method === "DELETE")).toHaveLength(1);
   });
   it("edits an existing Scenario and preserves large seed/id strings in JSON", async () => {
+    const frozen = {
+      ...dto,
+      savedCopyCount: "2",
+      lastFrozenAt: "2026-12-17T18:15:00.000Z",
+    };
+    scenarios = [frozen];
     render(<ScenarioManager />);
     await loaded();
+    expect(screen.getByText("2 salinan")).toBeVisible();
     fireEvent.click(
-      screen.getByRole("button", { name: "Edit Synthetic Scenario" }),
+      screen.getByRole("button", { name: "Ubah Synthetic Scenario" }),
     );
-    fireEvent.change(screen.getByLabelText("Nama"), {
+    scenarios = [{ ...frozen, name: "Edited Scenario" }];
+    fireEvent.change(screen.getByLabelText("Nama Scenario"), {
       target: { value: "Edited Scenario" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Simpan perubahan" }));
@@ -186,7 +299,17 @@ describe("Scenario admin UI", () => {
       generationSeed: "-9007199254740993",
       depotId: "9007199254740993",
     });
-    expect(JSON.parse(call.init!.body as string)).not.toHaveProperty("status");
+    expect(JSON.parse(call.init!.body as string)).toEqual({
+      ...scenarioInput,
+      name: "Edited Scenario",
+    });
+    await screen.findByText(/Salinan sebelumnya tetap menggunakan data lama/);
+    await screen.findByRole("button", { name: "Ubah Edited Scenario" });
+    expect(screen.getByText("2 salinan")).toBeVisible();
+    expect(screen.getByText(/18 Des 2026.*01[.:]15 WIB/)).toHaveAttribute(
+      "dateTime",
+      frozen.lastFrozenAt,
+    );
   });
   it("locks all mutation controls after an uncertain write until an explicit successful reload", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
@@ -218,27 +341,29 @@ describe("Scenario admin UI", () => {
       expect(navigation.replace).toHaveBeenCalledWith("/login"),
     );
     expect(
-      screen.queryByRole("button", { name: "Edit Synthetic Scenario" }),
+      screen.queryByRole("button", { name: "Ubah Synthetic Scenario" }),
     ).not.toBeInTheDocument();
   });
   it("reopens fresh same-id data after an explicit list reload instead of submitting stale fields", async () => {
     render(<ScenarioManager />);
     await loaded();
     fireEvent.click(
-      screen.getByRole("button", { name: "Edit Synthetic Scenario" }),
+      screen.getByRole("button", { name: "Ubah Synthetic Scenario" }),
     );
     scenarios = [{ ...dto, name: "Fresh server name" }];
     fireEvent.click(screen.getByRole("button", { name: "Muat ulang daftar" }));
-    await screen.findByRole("button", { name: "Edit Fresh server name" });
+    await screen.findByRole("button", { name: "Ubah Fresh server name" });
     fireEvent.click(
-      screen.getByRole("button", { name: "Edit Fresh server name" }),
+      screen.getByRole("button", { name: "Ubah Fresh server name" }),
     );
-    expect(screen.getByLabelText("Nama")).toHaveValue("Fresh server name");
+    expect(screen.getByLabelText("Nama Scenario")).toHaveValue(
+      "Fresh server name",
+    );
   });
   it("allows a stored inactive Depot reference to be retained, but excludes other inactive choices", async () => {
     render(
       <ScenarioForm
-        initial={dto}
+        initial={{ ...dto, depotId: depot.id }}
         pending={false}
         blocked={false}
         depots={[
@@ -252,7 +377,7 @@ describe("Scenario admin UI", () => {
         onCancel={vi.fn()}
       />,
     );
-    expect(screen.getByLabelText("Depot")).toHaveValue("9007199254740993");
+    expect(screen.getByLabelText("Nama Gudang")).toHaveValue(depot.id);
     expect(
       screen.queryByRole("option", { name: "Other inactive" }),
     ).not.toBeInTheDocument();
@@ -278,7 +403,12 @@ describe("Scenario admin UI", () => {
     fireEvent.change(screen.getByLabelText("Radius minimum (m)"), {
       target: { value: "2000" },
     });
+    const panel = screen
+      .getByText("Pengaturan Simulasi (Opsional)")
+      .closest("details")!;
+    panel.open = false;
     fireEvent.submit(screen.getByRole("form", { name: "Form scenario" }));
+    expect(panel.open).toBe(true);
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(save).not.toHaveBeenCalled();
   });

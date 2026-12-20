@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   BenchmarkResponseError,
   fetchBenchmark,
@@ -14,6 +14,8 @@ import {
   optimizationVisualization,
   type OptimizationVisualization,
 } from "@/lib/validation/optimization-visualization";
+import { approvedOnlineBasemaps } from "./approved-online-basemaps";
+import { useRoadGeometry } from "./use-road-geometry";
 
 const LeafletMap = dynamic(() => import("@/components/map/leaflet-map"), {
   ssr: false,
@@ -32,6 +34,23 @@ type SuccessfulAttempt = Extract<
 
 function FrozenMap({ view }: { view: OptimizationVisualization }) {
   const [kind, select] = useState<RouteKind>("baseline");
+  const [basemap, setBasemap] = useState<
+    "offline" | "loading" | "ready" | "unavailable"
+  >("offline");
+  const privacyNote = useId();
+  const geometryNote = useId();
+  const roadGeometry = useRoadGeometry(view, kind);
+  const road = roadGeometry.state.status === "ready" ? roadGeometry.state.data : null;
+  const [straight, setStraight] = useState(false);
+  const showingRoad = road !== null && !straight;
+  const approved = approvedOnlineBasemaps.some(
+    (entry) =>
+      entry.benchmarkCaseId === view.benchmarkCaseId &&
+      entry.inputHash === view.inputHash &&
+      entry.distanceMatrixId === view.distanceMatrixId &&
+      entry.matrixHash === view.matrixHash,
+  );
+  const online = approved && (basemap === "loading" || basemap === "ready");
   const frozen = useMemo(() => {
     const [depot, ...orders] = view.points;
     return {
@@ -73,23 +92,99 @@ function FrozenMap({ view }: { view: OptimizationVisualization }) {
             type="button"
             aria-pressed={kind === option}
             onClick={() => select(option)}
-            className="min-h-11 rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-700 focus-visible:outline-2 focus-visible:outline-brand-500 aria-pressed:border-brand-500 aria-pressed:bg-brand-50 aria-pressed:text-brand-700 dark:border-gray-700 dark:text-gray-300 dark:aria-pressed:bg-brand-950 dark:aria-pressed:text-brand-300"
+            className="min-h-11 rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-700 focus-visible:outline-2 focus-visible:outline-focus-ring aria-pressed:border-brand-500 aria-pressed:bg-brand-50 aria-pressed:text-brand-700 dark:border-gray-700 dark:text-gray-300 dark:aria-pressed:bg-brand-950 dark:aria-pressed:text-brand-300"
           >
             {routeLabels[option]}
           </button>
         ))}
       </div>
       <p className={detailClass}>
-        {view.geometryUnavailable === "PROVENANCE_UNAVAILABLE"
+        {!roadGeometry.candidate && (view.geometryUnavailable === "PROVENANCE_UNAVAILABLE"
           ? "Provider matriks lama tidak dapat diverifikasi."
-          : "Geometri jalan belum diaktifkan."}{" "}
-        Ilustrasi urutan memakai garis lurus antar titik snapshot. Jarak hasil
+          : "Geometri jalan belum diaktifkan.")}{" "}
+        {showingRoad ? "Garis mengikuti geometri jalan yang tersedia. " :
+          "Ilustrasi urutan memakai garis lurus antar titik snapshot. "}Jarak hasil
         tetap berasal dari matriks tersimpan.
       </p>
+      {roadGeometry.candidate && (
+        <div className="space-y-2">
+          <p id={geometryNote} className={detailClass}>
+            Geometri jalan meminta koordinat rute terpilih ke JustRouting.
+            Dengan memilih tombol di bawah, Anda mengonfirmasi bahwa setiap titik rute ini
+            adalah titik sintetis atau referensi jalan publik. Semua titik harus non-sensitif
+            dan disetujui untuk dikirim ke JustRouting dalam penggunaan akademik nonkomersial.
+            Pilihan ini terpisah dari basemap OpenStreetMap.
+          </p>
+          <button
+            type="button"
+            aria-describedby={geometryNote}
+            aria-disabled={roadGeometry.state.status !== "idle"}
+            className="admin-secondary-action aria-disabled:opacity-60"
+            onClick={() => void roadGeometry.load()}
+          >
+            Tampilkan geometri jalan (online)
+          </button>
+          {roadGeometry.state.status === "loading" && (
+            <>
+              <p role="status" className={detailClass}>Memuat geometri jalan…</p>
+              <button type="button" className="admin-secondary-action" onClick={roadGeometry.cancel}>
+                Batalkan pencarian geometri
+              </button>
+            </>
+          )}
+          {roadGeometry.explanation && (
+            <p role="status" className={detailClass}>
+              {roadGeometry.explanation} Ilustrasi garis lurus tetap tersedia.
+            </p>
+          )}
+          {road && (
+            <>
+              <button type="button" className="admin-secondary-action" onClick={() => setStraight(!straight)}>
+                {straight ? "Tampilkan geometri tersimpan di tampilan ini" : "Tampilkan ilustrasi garis lurus"}
+              </button>
+              {showingRoad && (
+                <p className={detailClass}>
+                  JustRouting · driving · <time dateTime={road.generatedAt}>{road.generatedAt}</time>.{" "}
+                  {road.routeDataVersion && road.matrixDataVersion
+                    ? `Versi data Route ${road.routeDataVersion}, Matrix ${road.matrixDataVersion}.`
+                    : "Versi graf Route tidak dapat dibandingkan dengan Matrix karena metadata versi tidak lengkap."}
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      )}
+      {approved && (
+        <div className="space-y-2">
+          <p id={privacyNote} className={detailClass}>
+            Peta jalan memakai tile OpenStreetMap. Penyedia tile dapat mengetahui
+            area yang Anda lihat, tingkat zoom, dan alamat IP Anda.
+          </p>
+          <button
+            type="button"
+            aria-describedby={privacyNote}
+            aria-pressed={online}
+            onClick={() => setBasemap(online ? "offline" : "loading")}
+            className="admin-secondary-action"
+          >
+            Tampilkan peta jalan (online)
+          </button>
+          {basemap === "loading" && (
+            <p role="status" className={detailClass}>Memuat peta jalan…</p>
+          )}
+          {basemap === "unavailable" && (
+            <p role="status" className={detailClass}>
+              Peta jalan tidak dapat dimuat. Ilustrasi dan daftar kunjungan tetap tersedia.
+            </p>
+          )}
+        </div>
+      )}
       <LeafletMap
         frozen={frozen}
-        routePositions={positions}
+        routePositions={showingRoad ? road.positions : positions}
         visitOrder={visitOrder}
+        onlineBasemap={online}
+        onBasemapStatus={setBasemap}
       />
       {overlaps && (
         <p className={detailClass}>
@@ -212,7 +307,18 @@ function AttemptVisualization({ attempt }: { attempt: SuccessfulAttempt }) {
           </Button>
         </>
       )}
-      {state.status === "ready" && <FrozenMap view={state.data} />}
+      {state.status === "ready" && (
+        <FrozenMap
+          // Consent and route selection belong to this immutable snapshot.
+          key={JSON.stringify([
+            state.data.benchmarkCaseId,
+            state.data.inputHash,
+            state.data.distanceMatrixId,
+            state.data.matrixHash,
+          ])}
+          view={state.data}
+        />
+      )}
     </div>
   );
 }

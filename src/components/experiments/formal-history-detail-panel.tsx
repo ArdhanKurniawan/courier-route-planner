@@ -1,5 +1,6 @@
 "use client";
 
+import ScrollableTable from "@/components/common/scrollable-table";
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { exportFormalAttemptsCsv } from "@/application/optimization/formal-attempt-csv";
 import { summarizeFormalResults } from "@/application/optimization/formal-results-summary";
@@ -40,7 +41,7 @@ function AttemptTable({ attempts }: { attempts: FormalHistoryDetail["attempts"] 
   const pages = Math.ceil(attempts.length / pageSize);
   return (
     <>
-      <div className="overflow-x-auto">
+      <ScrollableTable label="Daftar percobaan formal">
         <table className="w-full whitespace-nowrap text-sm">
           <caption className="sr-only">Attempt formal</caption>
           <thead className="bg-gray-50 dark:bg-gray-900">
@@ -68,7 +69,7 @@ function AttemptTable({ attempts }: { attempts: FormalHistoryDetail["attempts"] 
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollableTable>
       {pages > 1 && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <button type="button" className={control} disabled={page === 0} onClick={() => setPage(page - 1)}>Halaman sebelumnya</button>
@@ -203,7 +204,7 @@ function DetailContent({ data }: { data: FormalHistoryDetail }) {
           <div key={label}><dt className="text-sm text-gray-600 dark:text-gray-400">{label}</dt><dd className="break-words font-medium">{value}</dd></div>
         ))}
       </dl>
-      <div className="overflow-x-auto">
+      <ScrollableTable label="Sumber benchmark tersimpan">
         <table className="w-full text-sm">
           <caption className="sr-only">Sumber benchmark tersimpan</caption>
           <thead className="bg-gray-50 dark:bg-gray-900">
@@ -236,7 +237,7 @@ function DetailContent({ data }: { data: FormalHistoryDetail }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollableTable>
       <ResultsSummary data={data} />
       <AttemptCsvDownload data={data} />
       <AttemptTable attempts={data.attempts} />
