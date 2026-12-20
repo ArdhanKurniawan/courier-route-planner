@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   BenchmarkResponseError,
   fetchBenchmark,
@@ -14,6 +14,7 @@ import {
   optimizationVisualization,
   type OptimizationVisualization,
 } from "@/lib/validation/optimization-visualization";
+import { approvedOnlineBasemaps } from "./approved-online-basemaps";
 
 const LeafletMap = dynamic(() => import("@/components/map/leaflet-map"), {
   ssr: false,
@@ -32,6 +33,18 @@ type SuccessfulAttempt = Extract<
 
 function FrozenMap({ view }: { view: OptimizationVisualization }) {
   const [kind, select] = useState<RouteKind>("baseline");
+  const [basemap, setBasemap] = useState<
+    "offline" | "loading" | "ready" | "unavailable"
+  >("offline");
+  const privacyNote = useId();
+  const approved = approvedOnlineBasemaps.some(
+    (entry) =>
+      entry.benchmarkCaseId === view.benchmarkCaseId &&
+      entry.inputHash === view.inputHash &&
+      entry.distanceMatrixId === view.distanceMatrixId &&
+      entry.matrixHash === view.matrixHash,
+  );
+  const online = approved && (basemap === "loading" || basemap === "ready");
   const frozen = useMemo(() => {
     const [depot, ...orders] = view.points;
     return {
@@ -86,10 +99,37 @@ function FrozenMap({ view }: { view: OptimizationVisualization }) {
         Ilustrasi urutan memakai garis lurus antar titik snapshot. Jarak hasil
         tetap berasal dari matriks tersimpan.
       </p>
+      {approved && (
+        <div className="space-y-2">
+          <p id={privacyNote} className={detailClass}>
+            Peta jalan memakai tile OpenStreetMap. Penyedia tile dapat mengetahui
+            area yang Anda lihat, tingkat zoom, dan alamat IP Anda.
+          </p>
+          <button
+            type="button"
+            aria-describedby={privacyNote}
+            aria-pressed={online}
+            onClick={() => setBasemap(online ? "offline" : "loading")}
+            className="admin-secondary-action"
+          >
+            Tampilkan peta jalan (online)
+          </button>
+          {basemap === "loading" && (
+            <p role="status" className={detailClass}>Memuat peta jalan…</p>
+          )}
+          {basemap === "unavailable" && (
+            <p role="status" className={detailClass}>
+              Peta jalan tidak dapat dimuat. Ilustrasi dan daftar kunjungan tetap tersedia.
+            </p>
+          )}
+        </div>
+      )}
       <LeafletMap
         frozen={frozen}
         routePositions={positions}
         visitOrder={visitOrder}
+        onlineBasemap={online}
+        onBasemapStatus={setBasemap}
       />
       {overlaps && (
         <p className={detailClass}>
@@ -212,7 +252,18 @@ function AttemptVisualization({ attempt }: { attempt: SuccessfulAttempt }) {
           </Button>
         </>
       )}
-      {state.status === "ready" && <FrozenMap view={state.data} />}
+      {state.status === "ready" && (
+        <FrozenMap
+          // Consent and route selection belong to this immutable snapshot.
+          key={JSON.stringify([
+            state.data.benchmarkCaseId,
+            state.data.inputHash,
+            state.data.distanceMatrixId,
+            state.data.matrixHash,
+          ])}
+          view={state.data}
+        />
+      )}
     </div>
   );
 }

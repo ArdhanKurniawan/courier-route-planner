@@ -19,7 +19,13 @@ import {
 } from "../fixtures/frozen-optimization";
 import type { StoredExperimentAttempt } from "@/lib/validation/optimization-result";
 
-const mocks = vi.hoisted(() => ({ replace: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  replace: vi.fn(),
+  approvals: [] as Record<string, string>[],
+}));
+vi.mock("@/components/optimization/approved-online-basemaps", () => ({
+  approvedOnlineBasemaps: mocks.approvals,
+}));
 vi.mock("next/navigation", () => {
   const router = { replace: mocks.replace };
   return { useRouter: () => router };
@@ -53,7 +59,129 @@ beforeEach(() => {
   Object.defineProperty(L.Browser, "svg", { value: true });
   fetcher.mockReset();
   mocks.replace.mockClear();
+  mocks.approvals.length = 0;
   vi.stubGlobal("fetch", fetcher);
+});
+
+const onlineName = "Tampilkan peta jalan (online)";
+const approval = {
+  benchmarkCaseId: results.benchmarkCaseId,
+  inputHash: results.inputHash,
+  distanceMatrixId: results.distanceMatrixId,
+  matrixHash: results.matrixHash,
+};
+
+it("ships only the individually approved JR51 snapshot", async () => {
+  const policy = await vi.importActual<
+    typeof import("@/components/optimization/approved-online-basemaps")
+  >("@/components/optimization/approved-online-basemaps");
+  expect(policy.approvedOnlineBasemaps).toEqual([
+    {
+      benchmarkCaseId: "180001",
+      inputHash: "662e0a2ae839ecff3e57da4676cbacc7c84f551746cca4f795ed358b7b4b29ba",
+      distanceMatrixId: "60001",
+      matrixHash: "12c97e1a5115e3b7eefacd1731218089d56ab286d83cc764fdc03c33a02818a7",
+    },
+  ]);
+});
+
+async function openVisualization() {
+  fireEvent.click(screen.getByRole("button", { name: buttonName }));
+  return screen.findByRole("region", { name: "Peta snapshot Depot dan Order" });
+}
+
+it.each(["unknown", "benchmark hash", "matrix hash"])(
+  "keeps the online control hidden for %s",
+  async (reason) => {
+    if (reason !== "unknown")
+      mocks.approvals.push({
+        ...approval,
+        ...(reason === "benchmark hash"
+          ? { inputHash: "1".repeat(64) }
+          : { matrixHash: "2".repeat(64) }),
+      });
+    const tiles = vi.spyOn(L.TileLayer.prototype, "onAdd").mockImplementation(function (this: L.TileLayer) { return this; });
+    fetcher.mockResolvedValueOnce(Response.json({ data: results }));
+    render(<OptimizationRouteVisualization attempt={attempt} />);
+    await openVisualization();
+    expect(screen.queryByRole("button", { name: onlineName })).not.toBeInTheDocument();
+    expect(tiles).not.toHaveBeenCalled();
+  },
+);
+
+it("requires explicit consent, keeps the route, attributes OSM, and falls back on tile error", async () => {
+  mocks.approvals.push(approval);
+  // Do not create real tile images. Leaflet still mounts/removes the mocked layer.
+  const tiles = vi.spyOn(L.TileLayer.prototype, "onAdd").mockImplementation(function (this: L.TileLayer) { return this; });
+  const remove = vi.spyOn(L.TileLayer.prototype, "onRemove").mockImplementation(function (this: L.TileLayer) { return this; });
+  fetcher.mockResolvedValueOnce(Response.json({ data: results }));
+  render(<OptimizationRouteVisualization attempt={attempt} />);
+  const map = await openVisualization();
+  const button = screen.getByRole("button", { name: onlineName });
+  expect(button).toHaveAttribute("aria-pressed", "false");
+  expect(tiles).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  expect(button).toHaveAttribute("aria-pressed", "true");
+  expect(tiles).toHaveBeenCalledOnce();
+  const layer = tiles.mock.instances[0] as L.TileLayer;
+  expect(layer.options.referrerPolicy).toBe("strict-origin");
+  expect(layer.getAttribution?.()).toMatch(/OpenStreetMap.*contributors/);
+  // Leaflet deduplicates shared attribution between the snapshot and tiles.
+  expect(map.querySelector('a[href="https://www.openstreetmap.org/copyright"]')).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Hybrid NN + 2-Opt" }));
+  expect(screen.getByRole("region", { name: "Peta snapshot Depot dan Order" })).toBe(map);
+  expect(tiles).toHaveBeenCalledOnce();
+  act(() => { layer.fire("tileerror"); });
+  expect(remove).toHaveBeenCalledOnce();
+  expect(screen.getByText(/Peta jalan tidak dapat dimuat/)).toBeVisible();
+  expect(screen.getByRole("list", { name: "Urutan kunjungan pada peta" })).toBeVisible();
+});
+
+it("resets consent and removes the layer when the result changes", async () => {
+  mocks.approvals.push(approval);
+  const tiles = vi.spyOn(L.TileLayer.prototype, "onAdd").mockImplementation(function (this: L.TileLayer) { return this; });
+  const remove = vi.spyOn(L.TileLayer.prototype, "onRemove").mockImplementation(function (this: L.TileLayer) { return this; });
+  const { rerender } = render(<OptimizationRouteVisualization attempt={attempt} />);
+  fetcher.mockResolvedValueOnce(Response.json({ data: results }));
+  await openVisualization();
+  fireEvent.click(screen.getByRole("button", { name: onlineName }));
+  const next = {
+    ...attempt, id: "11", requestId: "11eecfa2-15c2-4aa0-8321-bebf49b03531",
+  };
+  rerender(<OptimizationRouteVisualization attempt={next} />);
+  expect(remove).toHaveBeenCalledOnce();
+  fetcher.mockResolvedValueOnce(Response.json({ data: { ...results, attemptId: next.id, requestId: next.requestId } }));
+  await openVisualization();
+  expect(screen.getByRole("button", { name: onlineName })).toHaveAttribute("aria-pressed", "false");
+  expect(tiles).toHaveBeenCalledOnce();
+});
+
+it.each([false, true])("falls back after eight seconds without retry (after prior load: %s)", async (afterLoad) => {
+  mocks.approvals.push(approval);
+  const tiles = vi.spyOn(L.TileLayer.prototype, "onAdd").mockImplementation(function (this: L.TileLayer) { return this; });
+  const remove = vi.spyOn(L.TileLayer.prototype, "onRemove").mockImplementation(function (this: L.TileLayer) { return this; });
+  fetcher.mockResolvedValueOnce(Response.json({ data: results }));
+  render(<OptimizationRouteVisualization attempt={attempt} />);
+  await openVisualization();
+  vi.useFakeTimers();
+  try {
+    const button = screen.getByRole("button", { name: onlineName });
+    fireEvent.click(button);
+    expect(screen.getByText(/Memuat peta jalan/)).toBeVisible();
+    if (afterLoad) {
+      const layer = tiles.mock.instances[0] as L.TileLayer;
+      act(() => { layer.fire("load"); });
+      expect(screen.queryByText(/Memuat peta jalan/)).not.toBeInTheDocument();
+      act(() => { layer.fire("loading"); });
+    }
+    act(() => vi.advanceTimersByTime(8_000));
+    expect(screen.getByText(/Peta jalan tidak dapat dimuat/)).toBeVisible();
+    expect(button).toHaveAttribute("aria-pressed", "false");
+    expect(tiles).toHaveBeenCalledOnce();
+    expect(remove).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 afterEach(() => {
   vi.restoreAllMocks();
