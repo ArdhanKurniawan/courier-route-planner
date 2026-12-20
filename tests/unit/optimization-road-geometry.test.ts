@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { getRoadGeometryConfig } from "@/config/road-geometry";
 import { createJustRoutingRouteCapability } from "@/infrastructure/justrouting-route";
 
-it("requires explicit Route verification and an exact Testing attempt binding", () => {
+it("requires only the Route flag with existing Testing Preview configuration", () => {
   const env = {
     APP_ENV: "testing",
     NODE_ENV: "production",
@@ -12,17 +12,15 @@ it("requires explicit Route verification and an exact Testing attempt binding", 
     VERCEL_TARGET_ENV: "preview",
     VERCEL_GIT_COMMIT_REF: "testing",
     DISTANCE_MATRIX_JUST_ROUTING_API_KEY: "synthetic-key",
-    ROAD_GEOMETRY_EXPERIMENT_ID: "1",
-    ROAD_GEOMETRY_ATTEMPT_REQUEST_ID: "2df2b8b9-9783-4e4c-ae69-e2eede51c064",
   };
   expect(getRoadGeometryConfig(env)).toBeNull();
   const enabled = { ...env, ROAD_GEOMETRY_JUST_ROUTING_VERIFIED: "1" };
-  expect(getRoadGeometryConfig(enabled)).toMatchObject({
-    experimentId: "1",
-    requestId: env.ROAD_GEOMETRY_ATTEMPT_REQUEST_ID,
-  });
+  expect(getRoadGeometryConfig(enabled)).toEqual({ apiKey: "synthetic-key" });
+  expect(getRoadGeometryConfig({ ...enabled, ROAD_GEOMETRY_JUST_ROUTING_VERIFIED: "0" })).toBeNull();
   expect(getRoadGeometryConfig({ ...enabled, APP_ENV: "production" })).toBeNull();
-  expect(getRoadGeometryConfig({ ...enabled, ROAD_GEOMETRY_EXPERIMENT_ID: "" })).toBeNull();
+  expect(getRoadGeometryConfig({ ...enabled, VERCEL_ENV: "production", VERCEL_TARGET_ENV: "production" })).toBeNull();
+  expect(getRoadGeometryConfig({ ...enabled, VERCEL_GIT_COMMIT_REF: "main" })).toBeNull();
+  expect(getRoadGeometryConfig({ ...enabled, DISTANCE_MATRIX_JUST_ROUTING_API_KEY: "" })).toBeNull();
 });
 
 it("reserves once before fetching the fixed Route origin and bounds its response", async () => {
@@ -32,8 +30,9 @@ it("reserves once before fetching the fixed Route origin and bounds its response
     new Response("{}", { headers: { "content-length": "1048577" } }),
   );
   const capability = createJustRoutingRouteCapability(
-    { apiKey: "synthetic-key", experimentId: "1", requestId: "2df2b8b9-9783-4e4c-ae69-e2eede51c064" },
+    { apiKey: "synthetic-key" },
     { reserve, cooldown },
+    { experimentId: "1", requestId: "2df2b8b9-9783-4e4c-ae69-e2eede51c064" },
     "baseline",
     fetcher,
   );

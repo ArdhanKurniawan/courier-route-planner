@@ -4,7 +4,7 @@ import { depotId } from "./depot";
 export const roadGeometryContract = "road-geometry/v1" as const;
 export const maxRoadVertices = 20_000;
 export const maxRoadResponseBytes = 1_048_576;
-export const roadWaypoints = 52;
+export const maxRoadWaypoints = 52;
 export const roadProvider = "just-routing" as const;
 export const roadProfile = "driving" as const;
 export const routeKind = z.enum(["baseline", "hybrid"]);
@@ -16,20 +16,6 @@ const identity = z.strictObject({
   distanceMatrixId: depotId,
   matrixHash: hash,
 });
-
-const jr51 = {
-  benchmarkCaseId: "180001",
-  inputHash: "662e0a2ae839ecff3e57da4676cbacc7c84f551746cca4f795ed358b7b4b29ba",
-  distanceMatrixId: "60001",
-  matrixHash: "12c97e1a5115e3b7eefacd1731218089d56ab286d83cc764fdc03c33a02818a7",
-} as const;
-
-export function isRoadGeometryCandidate(value: z.infer<typeof identity>) {
-  return value.benchmarkCaseId === jr51.benchmarkCaseId &&
-    value.inputHash === jr51.inputHash &&
-    value.distanceMatrixId === jr51.distanceMatrixId &&
-    value.matrixHash === jr51.matrixHash;
-}
 
 export const roadGeometryRequest = identity.extend({ kind: routeKind });
 const version = z.string().regex(/^\d{4}-\d{2}-\d{2}(?:T[0-9:.]+Z)?$/u).max(35);

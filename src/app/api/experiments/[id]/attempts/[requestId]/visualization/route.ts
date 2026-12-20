@@ -24,7 +24,7 @@ export function GET(request: Request, context: Context) {
       data: {
         ...view,
         roadGeometryAvailable: new URL(request.url).origin === auth.origin &&
-          isRoadGeometryAvailable(getRoadGeometryConfig(), view, snapshot),
+          isRoadGeometryAvailable(getRoadGeometryConfig(), snapshot),
       },
     });
   });

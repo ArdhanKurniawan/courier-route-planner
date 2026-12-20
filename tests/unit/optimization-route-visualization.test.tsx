@@ -134,8 +134,6 @@ it("guards direct geometry handler calls after capability or attempt changes", a
   rerender({ ...offline, attemptId: "11" });
   await act(() => oldHandler());
   await act(() => result.current.load());
-  rerender({ ...enabled, matrixHash: "a".repeat(64) });
-  await act(() => result.current.load());
   rerender(enabled);
   const unmountedHandler = result.current.load;
   unmount();
@@ -162,11 +160,17 @@ it("rejects a retained handler for a different tour, and cannot reuse an idle ha
   await act(() => hybridHandler());
   expect(fetcher).toHaveBeenCalledOnce();
   expect(JSON.parse(fetcher.mock.calls[0][1]!.body as string).kind).toBe("hybrid");
+  rerender("baseline");
+  expect(result.current.state.status).toBe("idle");
+  fetcher.mockResolvedValueOnce(Response.json({ data: mockGeometry }));
+  await act(() => result.current.load());
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(fetcher.mock.calls[1][1]!.body as string).kind).toBe("baseline");
 });
 
 it("requires a separate click per tour and reuses accepted geometry when toggling", async () => {
-  fetcher.mockResolvedValueOnce(Response.json({ data: { ...results, ...jr51, roadGeometryAvailable: true } }));
-  render(<OptimizationRouteVisualization attempt={{ ...attempt, benchmarkCaseId: jr51.benchmarkCaseId }} />);
+  fetcher.mockResolvedValueOnce(Response.json({ data: { ...results, roadGeometryAvailable: true } }));
+  render(<OptimizationRouteVisualization attempt={attempt} />);
   const line = vi.spyOn(L.Polyline.prototype, "onAdd");
   await openVisualization();
   expect(fetcher).toHaveBeenCalledOnce();
@@ -185,8 +189,8 @@ it("requires a separate click per tour and reuses accepted geometry when togglin
   expect(screen.getByText(/Versi graf Route tidak dapat dibandingkan/)).toBeVisible();
   expect(fetcher).toHaveBeenCalledTimes(2);
   expect(fetcher.mock.calls[1][1]?.body).toBe(JSON.stringify({
-    kind: "baseline", benchmarkCaseId: jr51.benchmarkCaseId, inputHash: jr51.inputHash,
-    distanceMatrixId: jr51.distanceMatrixId, matrixHash: jr51.matrixHash,
+    kind: "baseline", benchmarkCaseId: results.benchmarkCaseId, inputHash: results.inputHash,
+    distanceMatrixId: results.distanceMatrixId, matrixHash: results.matrixHash,
   }));
 });
 
