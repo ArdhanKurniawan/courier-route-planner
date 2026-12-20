@@ -82,8 +82,9 @@ const steps = [
         <Link className={shortcut} href="/depots">
           Depot
         </Link>
-        , pastikan gudang yang akan menjadi titik awal dan akhir perjalanan
-        sudah aktif. Tambahkan gudang jika belum terdaftar.
+        , cari gudang aktif. Jika belum terdaftar, isi nama dan koordinatnya,
+        lalu pilih <strong>Tambah depot</strong>. Gudang ini menjadi titik
+        berangkat dan pulang.
       </>
     ),
   },
@@ -95,8 +96,9 @@ const steps = [
         <Link className={shortcut} href="/scenarios">
           Scenarios
         </Link>
-        , beri nama rencana dan pilih gudang aktif untuk mengelompokkan pesanan
-        satu perjalanan. Jumlah pelanggan di sini hanya target.
+        , beri nama rencana, pilih gudang aktif, dan isi{" "}
+        <strong>Target Pelanggan</strong>. Pilih <strong>Tambah Scenario</strong>{" "}
+        untuk menyimpan rencana pengiriman.
       </>
     ),
   },
@@ -108,8 +110,17 @@ const steps = [
         <Link className={shortcut} href="/orders">
           Orders
         </Link>
-        , pilih rencana tadi. Isi kode pesanan, nama samaran dan koordinat
-        setiap tujuan agar semua pemberhentian tercatat.
+        , pilih Scenario tadi. Isi kode pesanan, nama samaran, dan koordinat
+        yang disetujui. Pilih <strong>Tambah Order</strong> untuk mencatat tujuan.
+      </>
+    ),
+    enabledHint: (
+      <>
+        {" "}Untuk titik sintetis, gunakan{" "}
+        <Link className={shortcut} href="/dummy-generator">
+          Dummy Generator
+        </Link>{" "}
+        pada Scenario yang masih draft dan berpola acak.
       </>
     ),
   },
@@ -129,11 +140,10 @@ const steps = [
         <Link className={shortcut} href="/orders">
           Orders
         </Link>{" "}
-        untuk rencana yang sama, cocokkan latitude dan longitude gudang serta
-        setiap tujuan dengan sumber koordinat yang disetujui. Perbaiki titik
-        yang keliru. Kembali ke Scenarios, lalu pilih{" "}
-        <strong>Tinjau &amp; Simpan Salinan</strong> untuk memeriksa kembali
-        gudang dan koordinat tujuan di pratinjau.
+        untuk rencana itu, cocokkan latitude dan longitude dengan sumber yang
+        disetujui. Perbaiki jika ada yang keliru. Kembali ke Scenarios dan
+        pilih <strong>Tinjau &amp; Simpan Salinan</strong>. Periksa gudang
+        dan semua tujuan di pratinjau.
       </>
     ),
   },
@@ -146,10 +156,10 @@ const steps = [
         <Link className={shortcut} href="/benchmark-cases">
           Benchmark Cases
         </Link>
-        , buka salinan itu dan periksa tabel jarak antartitik (Distance Matrix).
-        Jika belum ada, admin dapat menyiapkannya. Pembuatan matriks bergantung
-        pada pengaturan lingkungan aplikasi dan persetujuan pengiriman
-        koordinat.
+        , buka salinan itu dan gunakan tabel jarak jalan (Distance Matrix)
+        yang tersimpan. Jika belum ada dan pembuatan matriks diaktifkan di
+        lingkungan ini, pastikan koordinat boleh dikirim ke penyedia jarak.
+        Setelah itu, pilih <strong>Buat distance matrix</strong>.
       </>
     ),
   },
@@ -161,9 +171,9 @@ const steps = [
         <Link className={shortcut} href="/optimization">
           Run Optimization
         </Link>
-        , pilih Benchmark Case dan Distance Matrix yang tersimpan. Jalankan
-        perhitungan untuk membandingkan rute awal (NN) dan hasil perbaikan
-        (Hybrid NN + 2-Opt) pada matriks beku yang sama.
+        , pilih Benchmark Case dan Distance Matrix yang tersimpan, lalu tekan
+        tombol <strong>Run Optimization</strong>. Anda akan melihat rute awal
+        (NN) dan hasil perbaikan (Hybrid NN + 2-Opt) dari matriks beku yang sama.
       </>
     ),
   },
@@ -175,7 +185,11 @@ const steps = [
         <Link className={shortcut} href="/optimization">
           Run Optimization
         </Link>{" "}
-        untuk menilai perubahan rute tanpa file JSONL. Gunakan{" "}
+        tanpa file JSONL. Pilih <strong>Tampilkan visualisasi rute</strong>{" "}
+        untuk melihat garis antartitik. Jika tersedia, pilih{" "}
+        <strong>Tampilkan geometri jalan (online)</strong> untuk melihat
+        jalurnya di jalan. Pilihan ini mengirim koordinat rute ke JustRouting.
+        Jarak tetap berasal dari matriks tersimpan. Gunakan{" "}
         <Link className={shortcut} href="/experiments">
           Experiments
         </Link>{" "}
@@ -190,11 +204,11 @@ const glossary = [
   ["Order", "Pesanan yang memiliki satu titik tujuan pengiriman."],
   [
     "Scenario",
-    "Rencana pengiriman yang menghubungkan satu gudang dengan sejumlah pesanan.",
+    "Rencana yang berisi satu gudang dan daftar pesanan.",
   ],
   [
     "Freeze",
-    "Menyimpan salinan tetap dari rencana dan semua titik pengiriman.",
+    "Menyimpan salinan rencana dan semua titik yang tidak ikut berubah saat rencana diedit.",
   ],
   ["Benchmark Case", "Salinan hasil Freeze yang menjadi acuan perhitungan."],
   [
@@ -207,7 +221,7 @@ const glossary = [
   ],
   [
     "2-Opt",
-    "Mencoba membalik sebagian urutan kunjungan dan menerima perubahan jika total jarak berkurang.",
+    "Mencoba membalik bagian dari urutan kunjungan. Perubahan dipakai jika total jarak berkurang.",
   ],
   [
     "Hybrid NN + 2-Opt",
@@ -215,7 +229,7 @@ const glossary = [
   ],
   [
     "Improvement",
-    "Persentase jarak yang dihemat dibandingkan dengan jarak awal.",
+    "Persentase penghematan dari jarak awal.",
   ],
   ["JSONL", "Format file yang menyimpan satu catatan data per baris."],
 ];
@@ -227,6 +241,8 @@ const dummyGeneratorDescription = {
 };
 
 export default function Dashboard() {
+  const dummyGeneratorMode = getDummyGeneratorMode();
+
   return (
     <div className="space-y-5 text-sm leading-6 text-gray-700 md:space-y-6 dark:text-gray-300">
       <div>
@@ -272,7 +288,7 @@ export default function Dashboard() {
             telah disetujui. Jangan masukkan data pribadi pelanggan.
           </p>
           <ol role="list" aria-labelledby="guide" className="mt-5">
-            {steps.map(({ title, description }, index) => (
+            {steps.map(({ title, description, enabledHint }, index) => (
               <li
                 key={title}
                 className="group relative flex gap-3 pb-5 last:pb-0 sm:gap-4"
@@ -291,7 +307,10 @@ export default function Dashboard() {
                   <h3 className="pt-1 text-base font-semibold text-gray-900 dark:text-white">
                     {title}
                   </h3>
-                  <p className="mt-1">{description}</p>
+                  <p className="mt-1">
+                    {description}
+                    {dummyGeneratorMode === "enabled" && enabledHint}
+                  </p>
                 </div>
               </li>
             ))}
@@ -307,9 +326,11 @@ export default function Dashboard() {
               Contoh ilustrasi, bukan hasil penelitian atau data aktual.
             </p>
             <div className="my-3 rounded-xl bg-success-50 p-4 text-success-800 dark:bg-success-500/10 dark:text-success-300">
-              <p className="text-xl font-semibold">
-                10 km <span aria-hidden="true">→</span>
-                <span className="sr-only">menjadi</span> 8 km
+              <p>
+                Rute awal (NN) <strong>10 km</strong>
+              </p>
+              <p>
+                Rute perbaikan (Hybrid NN + 2-Opt) <strong>8 km</strong>
               </p>
               <p className="mt-1 font-medium">
                 Hemat 2 km atau 20% dari jarak awal.
@@ -329,15 +350,15 @@ export default function Dashboard() {
                 <Link href="/dummy-generator" className={shortcut}>
                   Dummy Generator
                 </Link>
-                <p>{dummyGeneratorDescription[getDummyGeneratorMode()]}</p>
+                <p>{dummyGeneratorDescription[dummyGeneratorMode]}</p>
               </li>
               <li>
                 <Link href="/results" className={shortcut}>
                   Results
                 </Link>
                 <p>
-                  Menganalisis file JSONL lokal di browser tanpa mengunggahnya.
-                  Hasil akademik masih bersifat awal (preliminary).
+                  Buka file JSONL lokal di browser untuk analisis tanpa
+                  unggahan. Hasil akademik masih awal (preliminary).
                 </p>
               </li>
               <li>
