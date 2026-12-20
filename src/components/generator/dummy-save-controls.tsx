@@ -253,18 +253,9 @@ export default function DummySaveControls({
       {operation && (
         <>
           <p role="status">{statusText[operation.status]}</p>
-          <div className="flex flex-wrap gap-4">
-            <Link href="/orders" className={linkClass} prefetch={false}>
-              Buka Orders
-            </Link>
-            <Link
-              href={`/map?scenarioId=${scenarioId}`}
-              className={linkClass}
-              prefetch={false}
-            >
-              Buka Map
-            </Link>
-          </div>
+          <Link href="/orders" className={linkClass} prefetch={false}>
+            Buka Orders
+          </Link>
         </>
       )}
       {preview && state.status === "ready" && !active(operation) && (

@@ -46,10 +46,10 @@ export default async function OrderPage({
         {edit?.success && (
           <Link
             className="mb-4 inline-flex min-h-11 items-center underline"
-            href={`/map?scenarioId=${edit.data.scenarioId}`}
+            href="/orders"
             prefetch={false}
           >
-            Kembali ke Map
+            Kembali ke daftar Orders
           </Link>
         )}
         {edit === null ? (

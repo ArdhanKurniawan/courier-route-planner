@@ -1,7 +1,9 @@
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import Dashboard from "@/app/(admin)/page";
 import About from "@/app/(admin)/about/page";
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe("route planner dashboard", () => {
   it("shows the application identity", () => {
@@ -45,11 +47,12 @@ describe("route planner dashboard", () => {
       [["Depot", "/depots"]],
       [["Scenarios", "/scenarios"]],
       [["Orders", "/orders"]],
-      [["Map", "/map"]],
       [
         ["Scenarios", "/scenarios"],
-        ["Benchmark Cases", "/benchmark-cases"],
+        ["Depot", "/depots"],
+        ["Orders", "/orders"],
       ],
+      [["Benchmark Cases", "/benchmark-cases"]],
       [["Run Optimization", "/optimization"]],
       [
         ["Run Optimization", "/optimization"],
@@ -58,10 +61,11 @@ describe("route planner dashboard", () => {
     ]);
     expect(steps[1]).toHaveTextContent(/gudang aktif/i);
     expect(steps[3]).toHaveTextContent(
-      /jika.*demo.*Muat daftar Scenario database/i,
+      /gudang aktif.*latitude dan longitude.*perbaiki.*Tinjau & Simpan Salinan.*pratinjau/i,
     );
+    expect(screen.queryByRole("link", { name: "Map" })).not.toBeInTheDocument();
     expect(steps[4]).toHaveTextContent(
-      /Tinjau & Simpan Salinan.*Simpan Salinan.*Distance Matrix/i,
+      /Simpan Salinan.*di halaman pratinjau.*Distance Matrix/i,
     );
     expect(steps[5]).toHaveTextContent(
       /NN.*Hybrid NN \+ 2-Opt.*matriks.*yang sama/i,
@@ -111,9 +115,6 @@ describe("route planner dashboard", () => {
       "/experiments#riwayat-formal",
     );
     expect(extras).toHaveTextContent(
-      /Dummy Generator.*Testing.*nonaktif di Production/i,
-    );
-    expect(extras).toHaveTextContent(
       /Results.*JSONL lokal.*browser.*preliminary/i,
     );
     expect(extras).toHaveTextContent(
@@ -122,6 +123,21 @@ describe("route planner dashboard", () => {
     expect(extras).toHaveTextContent(
       /impor formal.*penyimpanan riwayat.*dinonaktifkan/i,
     );
+  });
+
+  it.each([
+    ["enabled", /buat titik pelanggan sintetis/i],
+    ["recovery", /hanya verifikasi operasi yang tertunda/i],
+    ["disabled", /fitur ini belum diaktifkan/i],
+  ])("describes Production Dummy Generator in %s mode", (mode, message) => {
+    vi.stubEnv("APP_ENV", "production");
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("VERCEL_TARGET_ENV", "production");
+    vi.stubEnv("DUMMY_GENERATOR_PRODUCTION_MODE", mode);
+    render(<Dashboard />);
+    expect(within(screen.getByRole("region", { name: "Fitur tambahan" }))
+      .getByText(message)).toBeVisible();
   });
 
   it("lets readers open the glossary and find all eleven explanations", () => {

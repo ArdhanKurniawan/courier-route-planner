@@ -114,10 +114,7 @@ it("requires confirmation and prevents a second replacement request in flight", 
     "href",
     "/orders",
   );
-  expect(screen.getByRole("link", { name: "Buka Map" })).toHaveAttribute(
-    "href",
-    "/map?scenarioId=10",
-  );
+  expect(screen.queryByRole("link", { name: "Buka Map" })).not.toBeInTheDocument();
   expect(
     screen.getByRole("button", { name: "Verifikasi hasil operasi" }),
   ).toBeInTheDocument();
