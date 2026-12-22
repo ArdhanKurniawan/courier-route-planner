@@ -72,7 +72,7 @@ const datasetRows = (count: number) => Array.from({ length: count }, (_, ordinal
 
 describe("installed formal artifact driver contracts", () => {
   it.each([
-    ["@tidbcloud/serverless", "0.3.0"], ["drizzle-orm", "0.45.3"], ["mysql2", "3.24.5"],
+    ["@tidbcloud/serverless", "0.3.0"], ["drizzle-orm", "0.45.3"], ["mysql2", "3.25.0"],
   ])("uses installed %s %s", (name, version) => {
     const manifest = new URL(`../../node_modules/${name}/package.json`, import.meta.url);
     expect(JSON.parse(readFileSync(manifest, "utf8")).version).toBe(version);
