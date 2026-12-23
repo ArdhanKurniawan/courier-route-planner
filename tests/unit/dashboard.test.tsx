@@ -112,7 +112,7 @@ describe("route planner dashboard", () => {
     );
   });
 
-  it("separates local analysis from Testing-only data and disabled imports", () => {
+  it("separates local analysis from stored read-only data and disabled imports", () => {
     render(<Dashboard />);
     const extras = screen.getByRole("region", { name: "Fitur tambahan" });
     const links = within(extras);
@@ -131,7 +131,7 @@ describe("route planner dashboard", () => {
       /Results.*JSONL lokal.*browser.*preliminary/i,
     );
     expect(extras).toHaveTextContent(
-      /Riwayat formal.*CSV.*hanya tersedia di Testing/i,
+      /Riwayat formal.*CSV.*lingkungan ini/i,
     );
     expect(extras).toHaveTextContent(
       /impor formal.*penyimpanan riwayat.*dinonaktifkan/i,
@@ -191,7 +191,7 @@ describe("route planner dashboard", () => {
   it("reports actual MVP scope and environment-gated capabilities in About", () => {
     render(<About />);
     expect(screen.getByText(/Hybrid Nearest Neighbor \+ 2-Opt/)).toBeVisible();
-    expect(screen.getByText(/Riwayat formal.*Testing/)).toBeVisible();
+    expect(screen.getByText(/Riwayat formal.*CSV.*lingkungan ini/)).toBeVisible();
     expect(
       screen.getByText(/penyimpanan riwayat dari browser dinonaktifkan/i),
     ).toBeVisible();

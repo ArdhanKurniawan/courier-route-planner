@@ -43,12 +43,12 @@ function batch(number: number) {
   ];
 }
 
-function wireRows(rows: (string | null)[][]) {
+function wireRows(rows: (string | null)[][], target = databaseUrl) {
   const fetch = vi.fn<DatabaseFetch>(async () => Response.json({
     types: columns.map((name) => ({ name, type: "VARCHAR" })),
     rows,
   }, { headers: { "TiDB-Session": "fixture-session" } }));
-  vi.mocked(getDatabase).mockImplementation((signal) => createDatabase(databaseUrl, fetch, signal));
+  vi.mocked(getDatabase).mockImplementation((signal) => createDatabase(target, fetch, signal));
   return fetch;
 }
 
@@ -60,6 +60,16 @@ function get(query = "") {
 }
 
 const detailQuery = "?batchId=shared-label&environmentRef=" + executionRef(1);
+const productionDatabaseUrl = databaseUrl.replace(/_testing$/u, "_production");
+
+function useProductionEnvironment() {
+  vi.stubEnv("APP_ENV", "production");
+  vi.stubEnv("VERCEL_ENV", "production");
+  vi.stubEnv("VERCEL_TARGET_ENV", "production");
+  vi.stubEnv("VERCEL_GIT_COMMIT_REF", "main");
+  vi.stubEnv("DATABASE_URL", productionDatabaseUrl);
+  vi.mocked(requireAdmin).mockResolvedValue({ environment: "production" } as Awaited<ReturnType<typeof requireAdmin>>);
+}
 
 function getDetail(query = detailQuery, method = "GET") {
   return detailRoute.GET(new Request(url + "/detail" + query, { method }));
@@ -85,6 +95,31 @@ afterEach(() => {
 });
 
 describe("formal history list API", () => {
+  it("reads only the bound Production database for an admin on main", async () => {
+    useProductionEnvironment();
+    const fetch = wireRows([batch(1)], productionDatabaseUrl);
+    const response = await historyRoute.GET(new Request("https://production.example.test/api/formal-experiments"));
+    expectPrivate(response, 200);
+    expect(await response.json()).toMatchObject({ data: [{ identity: { environmentRef: executionRef(1) } }] });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects a Testing database in Production before acquiring a connection", async () => {
+    useProductionEnvironment();
+    vi.stubEnv("DATABASE_URL", databaseUrl);
+    expectPrivate(await get(), 503);
+    expect(getDatabase).not.toHaveBeenCalled();
+  });
+
+  it("rejects a feature branch and a mismatched authenticated environment", async () => {
+    useProductionEnvironment();
+    vi.stubEnv("VERCEL_GIT_COMMIT_REF", "feature/other");
+    expectPrivate(await get(), 403);
+    vi.stubEnv("VERCEL_GIT_COMMIT_REF", "main");
+    vi.mocked(requireAdmin).mockResolvedValue({ environment: "testing" } as Awaited<ReturnType<typeof requireAdmin>>);
+    expectPrivate(await get(), 403);
+    expect(getDatabase).not.toHaveBeenCalled();
+  });
   it.each([
     [401, "UNAUTHORIZED"],
     [403, "FORBIDDEN"],
@@ -233,6 +268,17 @@ describe("formal history list API", () => {
 });
 
 describe("formal history detail API", () => {
+  it("returns a private not-found response for a missing Production batch", async () => {
+    useProductionEnvironment();
+    const fetch = wireRows([columns.map(() => null)], productionDatabaseUrl);
+    const response = await detailRoute.GET(new Request(
+      "https://production.example.test/api/formal-experiments/detail" + detailQuery,
+    ));
+    expectPrivate(response, 404);
+    expect(await response.json()).toMatchObject({ error: { code: "NOT_FOUND" } });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it.each([[401, "UNAUTHORIZED"], [403, "FORBIDDEN"]] as const)(
     "rejects unauthorized sessions before acquiring DB (%s)", async (status, code) => {
       vi.mocked(requireAdmin).mockRejectedValue(new HttpError(status, code, "Access denied."));
