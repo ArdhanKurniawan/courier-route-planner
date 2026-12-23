@@ -145,7 +145,7 @@ describe("formal history list", () => {
     vi.stubGlobal("fetch", fetch);
 
     const { rerender } = render(<FormalHistoryPanel enabled={false} />);
-    expect(screen.getByText("Riwayat formal hanya tersedia di Testing.")).toBeInTheDocument();
+    expect(screen.getByText("Riwayat formal tidak tersedia di lingkungan ini.")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Riwayat formal" })).toHaveAttribute("id", "riwayat-formal");
     expect(screen.queryByText(/Unduh CSV attempt/)).not.toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();

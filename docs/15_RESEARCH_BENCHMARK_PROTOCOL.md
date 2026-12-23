@@ -157,13 +157,13 @@ Urutan roadmap yang disepakati:
 
 ### Formal History list read-only
 
-Daftar pada `/experiments` mengambil maksimal 25 header batch terbaru lewat `GET /api/formal-experiments`. Server memeriksa sesi admin dan konfigurasi Testing Preview branch `testing` sebelum membuka akses database. Satu SELECT header mengembalikan pasangan label batch dan UUID eksekusi, status, evidence `preliminary`, hitungan yang tersimpan, serta timestamp mulai dan selesai. Label batch tidak memakai ID fisik tabel. Status lengkap dan hitungan outcome tidak menentukan kelayakan akademik. Respons hanya untuk sesi admin dan memakai `private, no-store`.
+Daftar pada `/experiments` mengambil maksimal 25 header batch terbaru lewat `GET /api/formal-experiments`. Server memeriksa sesi admin dan target Testing Preview branch `testing` atau Production branch `main` sebelum membuka database pada environment yang sama. Satu SELECT header mengembalikan pasangan label batch dan UUID eksekusi, status, evidence `preliminary`, hitungan yang tersimpan, serta timestamp mulai dan selesai. Label batch tidak memakai ID fisik tabel. Status lengkap dan hitungan outcome tidak menentukan kelayakan akademik. Respons hanya untuk sesi admin dan memakai `private, no-store`.
 
 Daftar tidak membaca chunk. Preview lokal tetap memakai parser 12 MiB dan Save History tetap nonaktif. [Bukti Owner UAT daftar](14_TESTING_QA.md#37-formal-history-list-read-only)
 
 ### Formal History Detail read-only
 
-GET `/api/formal-experiments/detail` menerima pasangan `batchId` dan `environmentRef` kanonis pada sesi admin Testing Preview branch `testing`. Detail merekonstruksi artefak untuk memeriksa ordinal, panjang, digest, JSONL, ringkasan, dan referensi frozen. Batas web 5 MiB dan 40 chunk berlaku sebelum membaca data sumber dan chunk. Batas ini khusus web dan tidak mengubah format penyimpanan 12 MiB. Server memakai paling banyak 12 SELECT, batas SQL 20 detik, dan timeout per permintaan 5 detik dalam anggaran handler 30 detik.
+GET `/api/formal-experiments/detail` menerima pasangan `batchId` dan `environmentRef` kanonis pada sesi admin di Testing Preview branch `testing` atau Production branch `main`. Detail merekonstruksi artefak untuk memeriksa ordinal, panjang, digest, JSONL, ringkasan, dan referensi frozen. Batas web 5 MiB dan 40 chunk berlaku sebelum membaca data sumber dan chunk. Batas ini khusus web dan tidak mengubah format penyimpanan 12 MiB. Server memakai paling banyak 12 SELECT, batas SQL 20 detik, dan timeout per permintaan 5 detik dalam anggaran handler 30 detik.
 
 HTTP 404 hanya untuk eksekusi yang dipastikan tidak ada. Detail yang melampaui batas memberi `HISTORY_DETAIL_LIMIT`, kegagalan pembacaan memberi `UNAVAILABLE`, dan kegagalan integritas yang terkonfirmasi memberi `CORRUPT_HISTORY`. Respons JSON dibatasi 1 MiB, termasuk envelope, dan memakai `private, no-store`. Proyeksi tidak memuat koordinat, rute, matriks atau JSONL. UI membagi 25 attempt per halaman dari satu respons. Tambahan query hanya terjadi saat operator memilih detail.
 
@@ -179,7 +179,7 @@ Format `id-ID` berlaku pada tampilan meter, kilometer, persentase, dan milidetik
 
 ### Ekspor CSV attempt formal
 
-Di Formal History Detail, **Unduh CSV attempt** mengunduh satu eksekusi batch dari respons detail yang sudah tervalidasi. Setiap slot terencana mendapat satu baris menurut `run_ordinal`, termasuk warm-up, hasil gagal dengan metrik tercatat, `incomplete`, `unknown`, dan `unexecuted`. Identitas gabungan `batch_id` dan `environment_ref` membedakan eksekusi dengan label sama. Slot dihubungkan ke dataset melalui `dataset_id`. Pemeriksaan jumlah, urutan, dan referensi menolak proyeksi yang tidak konsisten. Ekspor memuat seluruh batch hingga batas 2.000 slot dan tidak menambah request atau query. Guard Testing Preview, batas detail web, dan Save History nonaktif tetap berlaku. [Cakupan verifikasi](14_TESTING_QA.md#40-ekspor-csv-attempt-formal)
+Di Formal History Detail, **Unduh CSV attempt** mengunduh satu eksekusi batch dari respons detail yang sudah tervalidasi. Setiap slot terencana mendapat satu baris menurut `run_ordinal`, termasuk warm-up, hasil gagal dengan metrik tercatat, `incomplete`, `unknown`, dan `unexecuted`. Identitas gabungan `batch_id` dan `environment_ref` membedakan eksekusi dengan label sama. Slot dihubungkan ke dataset melalui `dataset_id`. Pemeriksaan jumlah, urutan, dan referensi menolak proyeksi yang tidak konsisten. Ekspor memuat seluruh batch hingga batas 2.000 slot dan tidak menambah request atau query. Guard admin dan environment, batas detail web, serta Save History nonaktif tetap berlaku. [Cakupan verifikasi](14_TESTING_QA.md#40-ekspor-csv-attempt-formal)
 
 | Kolom dalam urutan file | Isi |
 | --- | --- |

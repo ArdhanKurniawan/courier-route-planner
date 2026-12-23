@@ -1,5 +1,5 @@
 import { FormalExperimentError } from "@/application/optimization/formal-experiment-service";
-import { isFormalHistoryTesting, listFormalHistory } from "@/lib/http/formal-history-api";
+import { isFormalHistoryAvailable, listFormalHistory } from "@/lib/http/formal-history-api";
 import { errorResponse, HttpError, privateJson } from "@/lib/http/request-security";
 import { requireAdmin } from "@/lib/security/admin";
 
@@ -18,8 +18,8 @@ export async function GET(request: Request) {
 
   try {
     const { environment } = await requireAdmin();
-    if (environment !== "testing" || !isFormalHistoryTesting()) {
-      throw new HttpError(403, "FORBIDDEN", "Formal history is only available in Testing.");
+    if (!isFormalHistoryAvailable(environment)) {
+      throw new HttpError(403, "FORBIDDEN", "Formal history is unavailable in this environment.");
     }
     if (new URL(request.url).search) {
       throw new HttpError(400, "INVALID_INPUT", "Formal history does not accept query parameters.");
