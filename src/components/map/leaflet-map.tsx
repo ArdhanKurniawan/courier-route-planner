@@ -112,6 +112,7 @@ type MapProps =
   | {
       frozen: SnapshotLocations;
       onlineBasemap?: boolean;
+      canRequestBasemapTile?: () => boolean;
       onBasemapStatus?: (status: BasemapStatus) => void;
       data?: never;
       preview?: never;
@@ -222,7 +223,9 @@ export default function LeafletMap({
   visitOrder,
   onlineBasemap,
   onBasemapStatus,
+  ...rest
 }: MapProps) {
+  const canRequestBasemapTile = "canRequestBasemapTile" in rest ? rest.canRequestBasemapTile : undefined;
   const container = useRef<HTMLDivElement>(null);
   const mapInstance = useRef<L.Map | null>(null);
   const orderMarkers = useRef<Map<string, L.Marker> | null>(null);
@@ -281,11 +284,17 @@ export default function LeafletMap({
 
   useEffect(() => {
     const map = mapInstance.current;
-    if (!map || !frozen || !onlineBasemap || !frozen.depot.position) return;
+    if (!map || !frozen || !onlineBasemap || !frozen.depot.position || !canRequestBasemapTile) return;
 
     // An opted-in frozen map owns its tile layer separately from markers and
     // lines, so switching between NN and Hybrid does not restart tile loading.
-    const layer = L.tileLayer(tileUrl, {
+    class PermittedTileLayer extends L.TileLayer {
+      protected createTile(coords: L.Coords, done: L.DoneCallback): HTMLElement {
+        if (canRequestBasemapTile?.()) return super.createTile(coords, done);
+        return document.createElement("div");
+      }
+    }
+    const layer = new PermittedTileLayer(tileUrl, {
       attribution,
       maxZoom: 19,
       keepBuffer: 0,
@@ -314,7 +323,7 @@ export default function LeafletMap({
       window.clearTimeout(timeout);
       layer.off("loading", loading).off("load", loaded).off("tileerror", unavailable).remove();
     };
-  }, [frozen, onlineBasemap, onBasemapStatus]);
+  }, [frozen, onlineBasemap, onBasemapStatus, canRequestBasemapTile]);
 
   useEffect(() => {
     if (!locations || !orderMarkers.current) return;
