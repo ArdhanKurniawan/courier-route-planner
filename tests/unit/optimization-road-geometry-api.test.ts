@@ -86,12 +86,88 @@ function providerResponse(tour: number[], legCount = 51) {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  f.admin.mockResolvedValue({ origin, redisUrl: "https://redis.invalid", redisToken: "synthetic" });
+  f.admin.mockResolvedValue({ origin, environment: "testing", redisUrl: "https://redis.invalid", redisToken: "synthetic" });
   f.config.mockReturnValue({ apiKey: "synthetic", maxPoints: 51 });
   f.read.mockResolvedValue({ view, snapshot });
   f.reserve.mockResolvedValue("allowed");
   f.cooldown.mockResolvedValue(true);
   vi.stubGlobal("fetch", f.route);
+});
+
+const basemapEntry = {
+  ...identity, environment: "testing", origin, classification: "synthetic",
+  evidenceRef: "private-fixture-evidence", ownerApprovalRef: "private-owner-decision",
+  reviewedAllPoints: true, reviewedRouteContext: true, expiresAtMs: 120_000,
+  policyVersion: 1, version: 1, status: "approved",
+};
+
+it.each([
+  ["approved", basemapEntry, true],
+  ["missing", undefined, false],
+  ["malformed", "{", false],
+  ["sensitive", { ...basemapEntry, classification: "sensitive" }, false],
+  ["other origin", { ...basemapEntry, origin: "https://other.example" }, false],
+  ["other environment", { ...basemapEntry, environment: "production" }, false],
+  ["other case", { ...basemapEntry, benchmarkCaseId: "91" }, false],
+  ["other matrix", { ...basemapEntry, distanceMatrixId: "91" }, false],
+  ["other input hash", { ...basemapEntry, inputHash: "d".repeat(64) }, false],
+  ["other matrix hash", { ...basemapEntry, matrixHash: "d".repeat(64) }, false],
+  ["expired", { ...basemapEntry, expiresAtMs: 59_999 }, false],
+  ["duplicate", [basemapEntry, basemapEntry], false],
+] as const)("makes basemap capability and permit fail closed for %s", async (_label, entry, allowed) => {
+  vi.spyOn(Date, "now").mockReturnValue(60_000);
+  vi.stubEnv("OSM_BASEMAP_APPROVALS", typeof entry === "string" ? entry :
+    entry === undefined ? undefined : JSON.stringify(Array.isArray(entry) ? entry : [entry]));
+  try {
+    f.read.mockResolvedValue({ view, snapshot });
+    const context = { params: Promise.resolve({ id: "1", requestId }) };
+    const readback = await GET(new Request(origin + "/visualization"), context);
+    const issued = await GET(new Request(origin + "/visualization?basemap=permit"), context);
+    expect((await readback.json()).data.basemap).toEqual(allowed ? { eligible: true, version: 1 } : undefined);
+    const body = await issued.text();
+    expect(JSON.parse(body)).toEqual({ data: {
+      version: allowed ? 1 : 0, permit: allowed ? { ttlMs: 60_000, version: 1 } : null,
+    } });
+    expect(body).not.toContain("private-");
+    expect(issued.headers.get("cache-control")).toBe("private, no-store");
+    expect(f.reserve).not.toHaveBeenCalled();
+    expect(f.route).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  }
+});
+
+it("requires an authorized same-origin caller before resolving a permit", async () => {
+  const context = { params: Promise.resolve({ id: "1", requestId }) };
+  const url = origin + "/visualization?basemap=permit";
+  f.admin.mockRejectedValueOnce(new HttpError(401, "UNAUTHORIZED", "Authentication required."));
+  expect((await GET(new Request(url), context)).status).toBe(401);
+  expect((await GET(new Request(url, { headers: { Origin: "https://other.example" } }), context)).status).toBe(403);
+  expect((await GET(new Request(url, { headers: { "Sec-Fetch-Site": "same-site" } }), context)).status).toBe(403);
+  expect(f.read).not.toHaveBeenCalled();
+});
+
+it("preserves the JR51 tuple with explicit configuration and caps the permit at its expiry", async () => {
+  const jr51 = {
+    benchmarkCaseId: "180001", distanceMatrixId: "60001",
+    inputHash: "662e0a2ae839ecff3e57da4676cbacc7c84f551746cca4f795ed358b7b4b29ba",
+    matrixHash: "12c97e1a5115e3b7eefacd1731218089d56ab286d83cc764fdc03c33a02818a7",
+  };
+  vi.spyOn(Date, "now").mockReturnValue(60_000);
+  vi.stubEnv("OSM_BASEMAP_APPROVALS", JSON.stringify([{
+    ...basemapEntry, ...jr51, classification: "public-road-reference", expiresAtMs: 61_000,
+  }]));
+  try {
+    f.read.mockResolvedValue({ view: { ...view, ...jr51 }, snapshot });
+    const response = await GET(new Request(origin + "/visualization?basemap=permit"), {
+      params: Promise.resolve({ id: "1", requestId }),
+    });
+    expect(await response.json()).toEqual({ data: { version: 1, permit: { ttlMs: 1_000, version: 1 } } });
+  } finally {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  }
 });
 afterEach(() => vi.unstubAllGlobals());
 

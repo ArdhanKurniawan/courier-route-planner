@@ -24,10 +24,6 @@ import type { StoredExperimentAttempt } from "@/lib/validation/optimization-resu
 
 const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
-  approvals: [] as Record<string, string>[],
-}));
-vi.mock("@/components/optimization/approved-online-basemaps", () => ({
-  approvedOnlineBasemaps: mocks.approvals,
 }));
 vi.mock("next/navigation", () => {
   const router = { replace: mocks.replace };
@@ -62,7 +58,6 @@ beforeEach(() => {
   Object.defineProperty(L.Browser, "svg", { value: true });
   fetcher.mockReset();
   mocks.replace.mockClear();
-  mocks.approvals.length = 0;
   vi.stubGlobal("fetch", fetcher);
 });
 
@@ -78,38 +73,19 @@ const mockGeometry = {
   generatedAt: "2026-12-17T00:00:00.000Z", routeDataVersion: null, matrixDataVersion: null,
   positions: [[-7, 110], [-7.015, 110.003], [-7, 110]],
 };
-const approval = {
-  benchmarkCaseId: results.benchmarkCaseId,
-  inputHash: results.inputHash,
-  distanceMatrixId: results.distanceMatrixId,
-  matrixHash: results.matrixHash,
-};
-
-it("ships only the individually approved JR51 snapshot", async () => {
-  const policy = await vi.importActual<
-    typeof import("@/components/optimization/approved-online-basemaps")
-  >("@/components/optimization/approved-online-basemaps");
-  expect(policy.approvedOnlineBasemaps).toEqual([
-    {
-      benchmarkCaseId: "180001",
-      inputHash: "662e0a2ae839ecff3e57da4676cbacc7c84f551746cca4f795ed358b7b4b29ba",
-      distanceMatrixId: "60001",
-      matrixHash: "12c97e1a5115e3b7eefacd1731218089d56ab286d83cc764fdc03c33a02818a7",
-    },
-  ]);
-});
+const eligible = { eligible: true, version: 1 };
+const permitResponse = () => Response.json({ data: { version: 1, permit: { ttlMs: 60_000, version: 1 } } });
 
 async function openVisualization() {
   fireEvent.click(screen.getByRole("button", { name: buttonName }));
-  return screen.findByRole("region", { name: "Peta snapshot Depot dan Order" });
+  return screen.findByRole("region", { name: "Peta snapshot Depot dan Order" }, { timeout: 4_000 });
 }
 
 it.each([false, undefined, "unknown"])(
   "keeps JR51 offline when readback capability is %s",
   async (roadGeometryAvailable) => {
-    mocks.approvals.push(jr51);
     fetcher.mockResolvedValueOnce(Response.json({
-      data: { ...results, ...jr51, roadGeometryAvailable },
+      data: { ...results, ...jr51, basemap: eligible, roadGeometryAvailable },
     }));
     render(<OptimizationRouteVisualization attempt={{ ...attempt, benchmarkCaseId: jr51.benchmarkCaseId }} />);
     await openVisualization();
@@ -210,18 +186,13 @@ it("aborts geometry on attempt change and ignores a late response", async () => 
   expect(screen.getByRole("button", { name: buttonName })).toBeVisible();
 });
 
-it.each(["unknown", "benchmark hash", "matrix hash"])(
+it.each(["unknown", "denied"])(
   "keeps the online control hidden for %s",
   async (reason) => {
-    if (reason !== "unknown")
-      mocks.approvals.push({
-        ...approval,
-        ...(reason === "benchmark hash"
-          ? { inputHash: "1".repeat(64) }
-          : { matrixHash: "2".repeat(64) }),
-      });
     const tiles = vi.spyOn(L.TileLayer.prototype, "onAdd").mockImplementation(function (this: L.TileLayer) { return this; });
-    fetcher.mockResolvedValueOnce(Response.json({ data: results }));
+    fetcher.mockResolvedValueOnce(Response.json({ data: {
+      ...results, ...(reason === "denied" ? { basemap: { version: 1, eligible: false } } : {}),
+    } }));
     render(<OptimizationRouteVisualization attempt={attempt} />);
     await openVisualization();
     expect(screen.queryByRole("button", { name: onlineName })).not.toBeInTheDocument();
@@ -230,17 +201,17 @@ it.each(["unknown", "benchmark hash", "matrix hash"])(
 );
 
 it("requires explicit consent, keeps the route, attributes OSM, and falls back on tile error", async () => {
-  mocks.approvals.push(approval);
   // Do not create real tile images. Leaflet still mounts/removes the mocked layer.
   const tiles = vi.spyOn(L.TileLayer.prototype, "onAdd").mockImplementation(function (this: L.TileLayer) { return this; });
   const remove = vi.spyOn(L.TileLayer.prototype, "onRemove").mockImplementation(function (this: L.TileLayer) { return this; });
-  fetcher.mockResolvedValueOnce(Response.json({ data: results }));
+  fetcher.mockResolvedValueOnce(Response.json({ data: { ...results, basemap: eligible } }));
   render(<OptimizationRouteVisualization attempt={attempt} />);
   const map = await openVisualization();
   const button = screen.getByRole("button", { name: onlineName });
   expect(button).toHaveAttribute("aria-pressed", "false");
   expect(tiles).not.toHaveBeenCalled();
-  fireEvent.click(button);
+  fetcher.mockResolvedValueOnce(permitResponse());
+  await act(async () => { fireEvent.click(button); });
   expect(button).toHaveAttribute("aria-pressed", "true");
   expect(tiles).toHaveBeenCalledOnce();
   const layer = tiles.mock.instances[0] as L.TileLayer;
@@ -258,35 +229,71 @@ it("requires explicit consent, keeps the route, attributes OSM, and falls back o
 });
 
 it("resets consent and removes the layer when the result changes", async () => {
-  mocks.approvals.push(approval);
   const tiles = vi.spyOn(L.TileLayer.prototype, "onAdd").mockImplementation(function (this: L.TileLayer) { return this; });
   const remove = vi.spyOn(L.TileLayer.prototype, "onRemove").mockImplementation(function (this: L.TileLayer) { return this; });
   const { rerender } = render(<OptimizationRouteVisualization attempt={attempt} />);
-  fetcher.mockResolvedValueOnce(Response.json({ data: results }));
+  fetcher.mockResolvedValueOnce(Response.json({ data: { ...results, basemap: eligible } }));
   await openVisualization();
-  fireEvent.click(screen.getByRole("button", { name: onlineName }));
+  fetcher.mockResolvedValueOnce(permitResponse());
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: onlineName })); });
   const next = {
     ...attempt, id: "11", requestId: "11eecfa2-15c2-4aa0-8321-bebf49b03531",
   };
   rerender(<OptimizationRouteVisualization attempt={next} />);
   expect(remove).toHaveBeenCalledOnce();
-  fetcher.mockResolvedValueOnce(Response.json({ data: { ...results, attemptId: next.id, requestId: next.requestId } }));
+  fetcher.mockResolvedValueOnce(Response.json({ data: { ...results, attemptId: next.id, requestId: next.requestId, basemap: eligible } }));
   await openVisualization();
   expect(screen.getByRole("button", { name: onlineName })).toHaveAttribute("aria-pressed", "false");
   expect(tiles).toHaveBeenCalledOnce();
 });
 
+it("issues no tile after an elapsed permit even when the expiry timer has not fired", async () => {
+  const tiles = vi.spyOn(L.TileLayer.prototype, "onAdd").mockImplementation(function (this: L.TileLayer) { return this; });
+  vi.spyOn(L.TileLayer.prototype, "onRemove").mockImplementation(function (this: L.TileLayer) { return this; });
+  const create = vi.spyOn(L.TileLayer.prototype as unknown as { createTile: () => HTMLElement }, "createTile")
+    .mockImplementation(() => document.createElement("img"));
+  fetcher.mockResolvedValueOnce(Response.json({ data: { ...results, basemap: eligible } }));
+  const { unmount } = render(<OptimizationRouteVisualization attempt={attempt} />);
+  await openVisualization();
+  let wall = 1_000;
+  vi.spyOn(Date, "now").mockImplementation(() => wall);
+  fetcher.mockResolvedValueOnce(permitResponse());
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: onlineName })); });
+  const layer = tiles.mock.instances[0] as unknown as { createTile: () => HTMLElement };
+  expect(layer.createTile().tagName).toBe("IMG");
+  wall = 61_000;
+  expect(layer.createTile().tagName).toBe("DIV");
+  wall = 2_000;
+  expect(layer.createTile().tagName).toBe("DIV");
+  expect(create).toHaveBeenCalledOnce();
+  unmount();
+});
+
+it("rechecks on focus and falls offline when a newer decision invalidates consent", async () => {
+  const tiles = vi.spyOn(L.TileLayer.prototype, "onAdd").mockImplementation(function (this: L.TileLayer) { return this; });
+  vi.spyOn(L.TileLayer.prototype, "onRemove").mockImplementation(function (this: L.TileLayer) { return this; });
+  fetcher.mockResolvedValueOnce(Response.json({ data: { ...results, basemap: eligible } }));
+  render(<OptimizationRouteVisualization attempt={attempt} />);
+  await openVisualization();
+  fetcher.mockResolvedValueOnce(permitResponse());
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: onlineName })); });
+  fetcher.mockResolvedValueOnce(Response.json({ data: { version: 2, permit: null } }));
+  await act(async () => { fireEvent.focus(window); });
+  expect(screen.getByText(/Peta jalan tidak dapat dimuat/)).toBeVisible();
+  expect(tiles).toHaveBeenCalledOnce();
+});
+
 it.each([false, true])("falls back after eight seconds without retry (after prior load: %s)", async (afterLoad) => {
-  mocks.approvals.push(approval);
   const tiles = vi.spyOn(L.TileLayer.prototype, "onAdd").mockImplementation(function (this: L.TileLayer) { return this; });
   const remove = vi.spyOn(L.TileLayer.prototype, "onRemove").mockImplementation(function (this: L.TileLayer) { return this; });
-  fetcher.mockResolvedValueOnce(Response.json({ data: results }));
+  fetcher.mockResolvedValueOnce(Response.json({ data: { ...results, basemap: eligible } }));
   render(<OptimizationRouteVisualization attempt={attempt} />);
   await openVisualization();
   vi.useFakeTimers();
   try {
     const button = screen.getByRole("button", { name: onlineName });
-    fireEvent.click(button);
+    fetcher.mockResolvedValueOnce(permitResponse());
+  await act(async () => { fireEvent.click(button); });
     expect(screen.getByText(/Memuat peta jalan/)).toBeVisible();
     if (afterLoad) {
       const layer = tiles.mock.instances[0] as L.TileLayer;

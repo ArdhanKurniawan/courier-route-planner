@@ -14,7 +14,7 @@ import {
   optimizationVisualization,
   type OptimizationVisualization,
 } from "@/lib/validation/optimization-visualization";
-import { approvedOnlineBasemaps } from "./approved-online-basemaps";
+import { useOnlineBasemap } from "./use-online-basemap";
 import { useRoadGeometry } from "./use-road-geometry";
 
 const LeafletMap = dynamic(() => import("@/components/map/leaflet-map"), {
@@ -34,23 +34,16 @@ type SuccessfulAttempt = Extract<
 
 function FrozenMap({ view }: { view: OptimizationVisualization }) {
   const [kind, select] = useState<RouteKind>("baseline");
-  const [basemap, setBasemap] = useState<
-    "offline" | "loading" | "ready" | "unavailable"
-  >("offline");
+  const endpoint = "/api/experiments/" + encodeURIComponent(view.experimentId) +
+    "/attempts/" + encodeURIComponent(view.requestId) + "/visualization?basemap=permit";
+  const approved = view.basemap?.eligible === true;
+  const basemap = useOnlineBasemap(endpoint, view.basemap?.eligible ? view.basemap.version : null);
   const privacyNote = useId();
   const geometryNote = useId();
   const roadGeometry = useRoadGeometry(view, kind);
   const road = roadGeometry.state.status === "ready" ? roadGeometry.state.data : null;
   const [straight, setStraight] = useState(false);
   const showingRoad = road !== null && !straight;
-  const approved = approvedOnlineBasemaps.some(
-    (entry) =>
-      entry.benchmarkCaseId === view.benchmarkCaseId &&
-      entry.inputHash === view.inputHash &&
-      entry.distanceMatrixId === view.distanceMatrixId &&
-      entry.matrixHash === view.matrixHash,
-  );
-  const online = approved && (basemap === "loading" || basemap === "ready");
   const frozen = useMemo(() => {
     const [depot, ...orders] = view.points;
     return {
@@ -158,21 +151,21 @@ function FrozenMap({ view }: { view: OptimizationVisualization }) {
         <div className="space-y-2">
           <p id={privacyNote} className={detailClass}>
             Peta jalan memakai tile OpenStreetMap. Penyedia tile dapat mengetahui
-            area yang Anda lihat, tingkat zoom, dan alamat IP Anda.
+            area yang Anda lihat, tingkat zoom, alamat IP, dan asal situs ini.
           </p>
           <button
             type="button"
             aria-describedby={privacyNote}
-            aria-pressed={online}
-            onClick={() => setBasemap(online ? "offline" : "loading")}
+            aria-pressed={basemap.online}
+            onClick={basemap.toggle}
             className="admin-secondary-action"
           >
             Tampilkan peta jalan (online)
           </button>
-          {basemap === "loading" && (
+          {basemap.status === "loading" && (
             <p role="status" className={detailClass}>Memuat peta jalan…</p>
           )}
-          {basemap === "unavailable" && (
+          {basemap.status === "unavailable" && (
             <p role="status" className={detailClass}>
               Peta jalan tidak dapat dimuat. Ilustrasi dan daftar kunjungan tetap tersedia.
             </p>
@@ -183,8 +176,9 @@ function FrozenMap({ view }: { view: OptimizationVisualization }) {
         frozen={frozen}
         routePositions={showingRoad ? road.positions : positions}
         visitOrder={visitOrder}
-        onlineBasemap={online}
-        onBasemapStatus={setBasemap}
+        onlineBasemap={basemap.online}
+        canRequestBasemapTile={basemap.canRequestTile}
+        onBasemapStatus={basemap.onTileStatus}
       />
       {overlaps && (
         <p className={detailClass}>
