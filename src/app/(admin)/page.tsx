@@ -367,7 +367,7 @@ export default function Dashboard() {
                 </Link>
                 <p>
                   Riwayat eksperimen tersimpan dan unduhan CSV dari halaman
-                  detail hanya tersedia di Testing. Impor formal dan penyimpanan
+                  detail memakai data di lingkungan ini. Impor formal dan penyimpanan
                   riwayat dari browser dinonaktifkan.
                 </p>
               </li>

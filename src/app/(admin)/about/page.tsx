@@ -39,7 +39,7 @@ export default function About() {
             <dd className="mt-1">
               Pembuatan matriks mengikuti konfigurasi environment dan provider.
               Results menganalisis file lokal dengan tingkat bukti awal. Riwayat formal
-              dan CSV batch tersimpan hanya tersedia di Testing. Impor formal dan
+              dan CSV batch tersimpan memakai data di lingkungan ini. Impor formal dan
               penyimpanan riwayat dari browser dinonaktifkan.
             </dd>
           </div>

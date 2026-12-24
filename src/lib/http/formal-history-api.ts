@@ -10,13 +10,14 @@ import { createFormalExperimentRepository } from "@/db/repositories/formal-exper
 import type { FormalExecutionIdentity, FormalHistory } from "@/lib/validation/formal-benchmark-artifact";
 import { formalHistoryDetailLimits, formalHistoryDetailResponse, formalHistoryListResponse } from "@/lib/validation/formal-history";
 
-export function isFormalHistoryTesting(env = process.env) {
-  return env.NODE_ENV === "production" &&
-    env.APP_ENV === "testing" &&
-    env.VERCEL === "1" &&
-    env.VERCEL_ENV === "preview" &&
-    env.VERCEL_TARGET_ENV === "preview" &&
-    env.VERCEL_GIT_COMMIT_REF === "testing";
+export function isFormalHistoryAvailable(environment: string, env = process.env) {
+  if (env.NODE_ENV !== "production" || env.VERCEL !== "1" || env.APP_ENV !== environment) return false;
+
+  const testing = environment === "testing" && env.VERCEL_ENV === "preview" &&
+    env.VERCEL_TARGET_ENV === "preview" && env.VERCEL_GIT_COMMIT_REF === "testing";
+  const production = environment === "production" && env.VERCEL_ENV === "production" &&
+    env.VERCEL_TARGET_ENV === "production" && env.VERCEL_GIT_COMMIT_REF === "main";
+  return testing || production;
 }
 
 function formalHistoryService(acquire: () => ReturnType<typeof getDatabase>) {

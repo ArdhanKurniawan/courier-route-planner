@@ -1,5 +1,5 @@
 import { FormalHistoryDetailError } from "@/application/optimization/formal-experiment-service";
-import { isFormalHistoryTesting, readFormalHistoryDetail } from "@/lib/http/formal-history-api";
+import { isFormalHistoryAvailable, readFormalHistoryDetail } from "@/lib/http/formal-history-api";
 import { errorResponse, HttpError, privateJson } from "@/lib/http/request-security";
 import { requireAdmin } from "@/lib/security/admin";
 import { formalHistoryIdentity } from "@/lib/validation/formal-history";
@@ -25,8 +25,8 @@ export async function GET(request: Request) {
 
   try {
     const { environment } = await requireAdmin();
-    if (environment !== "testing" || !isFormalHistoryTesting())
-      throw new HttpError(403, "FORBIDDEN", "Formal history is only available in Testing.");
+    if (!isFormalHistoryAvailable(environment))
+      throw new HttpError(403, "FORBIDDEN", "Formal history is unavailable in this environment.");
 
     const { search, searchParams } = new URL(request.url);
     const identity = search.length <= 384 && searchParams.size === 2 &&

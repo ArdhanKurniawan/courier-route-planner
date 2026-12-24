@@ -183,7 +183,7 @@ export default function FormalHistoryPanel({ enabled }: { enabled: boolean }) {
             </p>
             <FormalHistoryList />
           </>
-        ) : <p className="text-sm">Riwayat formal hanya tersedia di Testing.</p>}
+        ) : <p className="text-sm">Riwayat formal tidak tersedia di lingkungan ini.</p>}
       </ComponentCard>
     </section>
   );
