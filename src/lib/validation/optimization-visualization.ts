@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { academicBounds } from "@/domain/academic-basemap";
 import { validateClosedTour } from "@/domain/route-validator";
 import { depotId } from "./depot";
 
@@ -25,6 +26,7 @@ export const optimizationVisualization = z
     routes: z.strictObject({ baseline: sequence, hybrid: sequence }),
     geometryUnavailable: z.enum(["DISABLED", "PROVENANCE_UNAVAILABLE"]),
     roadGeometryAvailable: z.unknown().optional().transform((value) => value === true),
+    academicBasemap: academicBounds.optional(),
     basemap: z.strictObject({ version: z.number().int().positive().safe(), eligible: z.boolean() }).optional(),
   })
   .refine(({ points, routes }) => {

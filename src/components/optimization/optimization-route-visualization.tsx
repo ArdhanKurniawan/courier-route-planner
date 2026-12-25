@@ -35,9 +35,9 @@ type SuccessfulAttempt = Extract<
 function FrozenMap({ view }: { view: OptimizationVisualization }) {
   const [kind, select] = useState<RouteKind>("baseline");
   const endpoint = "/api/experiments/" + encodeURIComponent(view.experimentId) +
-    "/attempts/" + encodeURIComponent(view.requestId) + "/visualization?basemap=permit";
+    "/attempts/" + encodeURIComponent(view.requestId) + "/visualization?basemap=";
   const approved = view.basemap?.eligible === true;
-  const basemap = useOnlineBasemap(endpoint, view.basemap?.eligible ? view.basemap.version : null);
+
   const privacyNote = useId();
   const geometryNote = useId();
   const roadGeometry = useRoadGeometry(view, kind);
@@ -72,6 +72,14 @@ function FrozenMap({ view }: { view: OptimizationVisualization }) {
     new Set(
       view.points.map(({ latitude, longitude }) => latitude + "," + longitude),
     ).size < view.points.length;
+  const reviewed = view.academicBasemap;
+  const academicBasemap = reviewed && (!showingRoad || road.positions.every(([latitude, longitude]) =>
+    latitude >= reviewed.south && latitude <= reviewed.north &&
+    longitude >= reviewed.west && longitude <= reviewed.east)) ? reviewed : undefined;
+  const basemap = useOnlineBasemap(endpoint + (academicBasemap ? "academic" : "permit"),
+    academicBasemap ? 1 : (view.basemap?.eligible ? view.basemap.version : null),
+    Boolean(academicBasemap));
+
   return (
     <>
       <div
@@ -147,6 +155,17 @@ function FrozenMap({ view }: { view: OptimizationVisualization }) {
           )}
         </div>
       )}
+      {academicBasemap && (
+        <p className={detailClass}>
+          Peta jalan OpenStreetMap dimuat otomatis dalam area yang ditinjau.
+          OpenStreetMap dapat mengetahui area, tingkat zoom, alamat IP, dan asal situs.
+        </p>
+      )}
+      {academicBasemap && basemap.status === "unavailable" && (
+        <p role="status" className={detailClass}>
+          Peta jalan tidak dapat dimuat. Ilustrasi dan daftar kunjungan tetap tersedia.
+        </p>
+      )}
       {approved && (
         <div className="space-y-2">
           <p id={privacyNote} className={detailClass}>
@@ -176,7 +195,8 @@ function FrozenMap({ view }: { view: OptimizationVisualization }) {
         frozen={frozen}
         routePositions={showingRoad ? road.positions : positions}
         visitOrder={visitOrder}
-        onlineBasemap={basemap.online}
+        academicBasemap={academicBasemap}
+        onlineBasemap={basemap.online && (!view.academicBasemap || Boolean(academicBasemap))}
         canRequestBasemapTile={basemap.canRequestTile}
         onBasemapStatus={basemap.onTileStatus}
       />

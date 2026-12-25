@@ -9,7 +9,7 @@ import {
   DistanceMatrixError,
   type DistanceMatrixRepository,
 } from "@/application/distance-matrices/distance-matrix-service";
-import { buildBenchmarkInput } from "@/domain/benchmark-input";
+import { buildBenchmarkInput, type BenchmarkInputSnapshot } from "@/domain/benchmark-input";
 import {
   restoreDistanceMatrixSnapshot,
   type DistanceMatrixSnapshot,
@@ -246,7 +246,7 @@ export function createOptimizationResultService({
         !isDeepStrictEqual(snapshot.nodeOrder, expectedNodes)
       )
         throw new Error("Snapshot mismatch.");
-      return snapshot;
+      return { snapshot, benchmark };
     } catch {
       throw new OptimizationResultError("BENCHMARK_INPUT_MISMATCH");
     }
@@ -255,7 +255,7 @@ export function createOptimizationResultService({
   async function readVerifiedVisualization(
     rawExperimentId: unknown,
     rawRequestId: unknown,
-  ): Promise<{ view: OptimizationVisualization; snapshot: DistanceMatrixSnapshot }> {
+  ): Promise<{ view: OptimizationVisualization; snapshot: DistanceMatrixSnapshot; benchmark: BenchmarkInputSnapshot }> {
     const experimentId = depotId.parse(rawExperimentId);
     const requestId = matrixRequestId.parse(rawRequestId);
     const archived = await repository.findExperiment(experimentId);
@@ -282,7 +282,7 @@ export function createOptimizationResultService({
       throw new OptimizationResultError("CORRUPT_RESULT");
     if (attempt.data.status !== "succeeded")
       throw new OptimizationResultError("ATTEMPT_NOT_SUCCEEDED");
-    const snapshot = await verifyFrozenInput({
+    const { snapshot, benchmark } = await verifyFrozenInput({
       benchmarkCaseId,
       distanceMatrixId,
       expectedInputHash: inputHash,
@@ -320,7 +320,7 @@ export function createOptimizationResultService({
         ? "DISABLED"
         : "PROVENANCE_UNAVAILABLE",
     };
-    return { view, snapshot };
+    return { view, snapshot, benchmark };
   }
 
   return {
@@ -418,7 +418,7 @@ export function createOptimizationResultService({
         expectedInputHash: inputHash,
         expectedMatrixHash: matrixHash,
       };
-      const snapshot = await verifyFrozenInput(input);
+      const { snapshot } = await verifyFrozenInput(input);
       const startedAt = clock().toISOString();
       const outcome = await runOptimization(input).then(
         (result) => checkedResult(result, experiment, snapshot),
