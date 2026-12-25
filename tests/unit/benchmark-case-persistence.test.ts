@@ -772,3 +772,62 @@ describe("Benchmark Case persistence over the installed TiDB HTTP adapter", () =
     expect(fixture.remaining()).toBe(0);
   });
 });
+
+it("carries academic evidence through persisted JSON without altering the v1 hash", async () => {
+  const evidence = {
+    version: "catalog-2026",
+    inputHash: baseline.inputHash,
+    bounds: { south: -8, west: 109, north: -6, east: 114 },
+  };
+  const { decodeStoredBenchmarkCase } = await import("@/db/repositories/benchmark-case-rows");
+  const persisted = points.map((point) => ({
+    case_header: { ...header, scenario: { ...header.scenario, academicBasemap: evidence } },
+    case_point: point,
+  }));
+  const restored = decodeStoredBenchmarkCase(persisted, { id: caseId });
+  expect(restored?.provenance.academicBasemap).toEqual(evidence);
+  expect(restored?.inputHash).toBe(baseline.inputHash);
+  expect(restored?.canonicalInput).toBe(baseline.canonicalInput);
+  expect(decodeStoredBenchmarkCase(persisted.map((row) => ({
+    ...row, case_header: header,
+  })), { id: caseId })?.provenance.academicBasemap).toBeUndefined();
+});
+
+it("does not save eligibility when the depot no longer matches the reviewed source", async () => {
+  const source = { scenario, depot: { ...depot, longitude: 109.9 }, orders: orders.map((order) => ({ ...order, address: null })) };
+  const changed = buildBenchmarkInput(source);
+  const catalog = {
+    version: "catalog-1",
+    bounds: { south: -9, west: 108, north: -5, east: 114 },
+    points: [
+      { kind: "depot", latitude: depot.latitude, longitude: depot.longitude },
+      ...orders.map(({ latitude, longitude }) => ({ kind: "order", latitude, longitude })),
+    ],
+  };
+  const insert = vi.fn(async (_key: string, snapshot: typeof changed) => snapshot);
+  const writer = { readSource: async () => source, insert };
+  const repo: BenchmarkCaseRepository = {
+    ...writer,
+    findById: async () => null,
+    findByRequestId: async () => null,
+    list: async () => ({ data: [], nextCursor: null }),
+    transact: async (_key, save) => save(writer),
+  };
+  vi.stubEnv("OSM_ACADEMIC_BASEMAP", "1");
+  vi.stubEnv("OSM_ACADEMIC_SOURCES", JSON.stringify([catalog]));
+  try {
+    const service = createBenchmarkCaseService(repo);
+    await expect(service.freeze({ ...request, confirmAcademicBasemap: true })).rejects.toMatchObject({ code: "SOURCE_CHANGED" });
+    expect(insert).not.toHaveBeenCalled();
+    const saved = await service.freeze({ ...request, expectedInputHash: changed.inputHash, confirmAcademicBasemap: true });
+    expect(saved.provenance.academicBasemap).toBeUndefined();
+    source.depot = depot;
+    const fresh = buildBenchmarkInput(source);
+    const accepted = await service.freeze({ ...request, expectedInputHash: fresh.inputHash, confirmAcademicBasemap: true });
+    expect(accepted.provenance.academicBasemap).toEqual({
+      version: "catalog-1", bounds: catalog.bounds, inputHash: fresh.inputHash,
+    });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

@@ -1,4 +1,5 @@
 import "server-only";
+import { academicBasemapEvidence } from "@/domain/academic-basemap";
 import { isDeepStrictEqual } from "node:util";
 import {
   buildBenchmarkInput,
@@ -102,7 +103,7 @@ export function createBenchmarkCaseService(
     },
 
     async freeze(rawRequest: unknown) {
-      const { scenarioId, requestId, expectedInputHash } =
+      const { scenarioId, requestId, expectedInputHash, confirmAcademicBasemap } =
         freezeRequest.parse(rawRequest);
       if (await repo.findByRequestId(requestId)) {
         const source = await repo.readSource(scenarioId);
@@ -120,7 +121,12 @@ export function createBenchmarkCaseService(
           clock().toISOString(),
         );
         assertExpectedInput(snapshot, expectedInputHash);
-        const saved = await writer.insert(requestId, snapshot);
+        const evidence = confirmAcademicBasemap && process.env.OSM_ACADEMIC_BASEMAP === "1"
+          ? academicBasemapEvidence(process.env.OSM_ACADEMIC_SOURCES, snapshot) : null;
+        const saved = await writer.insert(requestId, evidence ? {
+          ...snapshot,
+          provenance: { ...snapshot.provenance, academicBasemap: evidence },
+        } : snapshot);
         // A second read on the transaction would hide intervening commits.
         // The independent SELECT is the final source observation. Later edits
         // apply to the operational dataset while the captured copy commits.

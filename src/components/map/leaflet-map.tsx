@@ -7,6 +7,8 @@ import type { MapPosition, ScenarioMapData } from "./map-data";
 import type { DummyPreview } from "@/lib/validation/dummy-preview";
 import { localMapDemoId } from "@/lib/validation/map-road-route";
 
+import { reviewedTileBounds, xyzTileBounds, type AcademicBounds } from "@/domain/academic-basemap";
+
 const frozenBasemapTimeoutMs = 8_000;
 type BasemapStatus = "ready" | "unavailable";
 const tileUrl = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
@@ -112,6 +114,7 @@ type MapProps =
   | {
       frozen: SnapshotLocations;
       onlineBasemap?: boolean;
+      academicBasemap?: AcademicBounds;
       canRequestBasemapTile?: () => boolean;
       onBasemapStatus?: (status: BasemapStatus) => void;
       data?: never;
@@ -225,6 +228,7 @@ export default function LeafletMap({
   onBasemapStatus,
   ...rest
 }: MapProps) {
+  const academicBasemap = "academicBasemap" in rest ? rest.academicBasemap : undefined;
   const canRequestBasemapTile = "canRequestBasemapTile" in rest ? rest.canRequestBasemapTile : undefined;
   const container = useRef<HTMLDivElement>(null);
   const mapInstance = useRef<L.Map | null>(null);
@@ -284,20 +288,27 @@ export default function LeafletMap({
 
   useEffect(() => {
     const map = mapInstance.current;
-    if (!map || !frozen || !onlineBasemap || !frozen.depot.position || !canRequestBasemapTile) return;
+    if (!map || !frozen?.depot.position || !onlineBasemap || !canRequestBasemapTile) return;
 
     // An opted-in frozen map owns its tile layer separately from markers and
     // lines, so switching between NN and Hybrid does not restart tile loading.
     class PermittedTileLayer extends L.TileLayer {
       protected createTile(coords: L.Coords, done: L.DoneCallback): HTMLElement {
-        if (canRequestBasemapTile?.()) return super.createTile(coords, done);
-        return document.createElement("div");
+        if (academicBasemap) {
+          const bounds = xyzTileBounds(coords.x, coords.y, coords.z);
+          if (canRequestBasemapTile?.() && bounds && reviewedTileBounds(academicBasemap, bounds))
+            return super.createTile(coords, done);
+        } else if (canRequestBasemapTile?.()) return super.createTile(coords, done);
+        const placeholder = document.createElement("div");
+        if (typeof done === "function") setTimeout(() => done(undefined, placeholder), 0);
+        return placeholder;
       }
     }
     const layer = new PermittedTileLayer(tileUrl, {
       attribution,
       maxZoom: 19,
       keepBuffer: 0,
+      noWrap: true,
       referrerPolicy: "strict-origin",
     });
     let failed = false;
@@ -323,7 +334,7 @@ export default function LeafletMap({
       window.clearTimeout(timeout);
       layer.off("loading", loading).off("load", loaded).off("tileerror", unavailable).remove();
     };
-  }, [frozen, onlineBasemap, onBasemapStatus, canRequestBasemapTile]);
+  }, [frozen, onlineBasemap, onBasemapStatus, canRequestBasemapTile, academicBasemap]);
 
   useEffect(() => {
     if (!locations || !orderMarkers.current) return;

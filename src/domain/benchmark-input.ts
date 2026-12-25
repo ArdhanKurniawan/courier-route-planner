@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
+import { storedAcademicBasemap } from "./academic-basemap";
+
 export const benchmarkInputVersion = "benchmark-case-input/v1";
 
 const maxSignedId = BigInt("9223372036854775807");
@@ -72,6 +74,7 @@ const orderSchema = z.object({
   source: z.enum(["manual", "dummy"]),
 });
 const provenanceSchema = z.object({
+  academicBasemap: storedAcademicBasemap.optional(),
   frozenAt: z.iso.datetime().optional(),
   benchmarkCaseId: id.optional(),
   gitCommitSha: z
