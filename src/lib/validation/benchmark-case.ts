@@ -5,6 +5,7 @@ export const freezeRequest = z.strictObject({
   scenarioId: depotId,
   requestId: z.uuid().transform((value) => value.toLowerCase()),
   expectedInputHash: z.string().regex(/^[a-f0-9]{64}$/u),
+  confirmAcademicBasemap: z.literal(true).optional(),
 });
 
 export const benchmarkHistoryQuery = z.strictObject({

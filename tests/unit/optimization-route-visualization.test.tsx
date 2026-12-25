@@ -465,3 +465,42 @@ it("never requests visualization for a failed attempt", () => {
   ).not.toBeInTheDocument();
   expect(fetcher).not.toHaveBeenCalled();
 });
+
+it("loads bounded academic tiles without asking for another click", async () => {
+  const prototype = L.TileLayer.prototype as unknown as { createTile: (coords: L.Coords, done: L.DoneCallback) => HTMLImageElement };
+  const tile = vi.spyOn(prototype, "createTile");
+  const bounds = { south: -9, west: 108, north: -5, east: 113 };
+  fetcher.mockResolvedValueOnce(Response.json({ data: { ...results, academicBasemap: bounds } }))
+    .mockResolvedValueOnce(permitResponse());
+  try {
+    render(<OptimizationRouteVisualization attempt={attempt} />);
+    const map = await openVisualization();
+    await waitFor(() => expect(tile).toHaveBeenCalled());
+    expect(screen.queryByRole("button", { name: onlineName })).not.toBeInTheDocument();
+    expect(map.querySelector("img.leaflet-tile")).toHaveAttribute("src", expect.stringContaining("https://tile.openstreetmap.org/"));
+    expect(fetcher.mock.calls.map(([url]) => String(url))).toEqual([path, path + "?basemap=academic"]);
+  } finally {
+    tile.mockRestore();
+  }
+});
+
+it("stops renewing an academic permit when the map leaves the reviewed scope", async () => {
+  vi.useFakeTimers();
+  const { useOnlineBasemap } = await import("@/components/optimization/use-online-basemap");
+  fetcher.mockResolvedValueOnce(permitResponse());
+  const hook = renderHook(({ active }) =>
+    useOnlineBasemap(active ? path + "?basemap=academic" : path, active ? 1 : null, active),
+    { initialProps: { active: true } },
+  );
+  try {
+    await act(async () => { await vi.advanceTimersByTimeAsync(20); });
+    expect(hook.result.current.online).toBe(true);
+    hook.rerender({ active: false });
+    await act(async () => { await vi.advanceTimersByTimeAsync(65_000); });
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(hook.result.current.canRequestTile()).toBe(false);
+  } finally {
+    hook.unmount();
+    vi.useRealTimers();
+  }
+});

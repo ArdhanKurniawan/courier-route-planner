@@ -117,6 +117,7 @@ export default function FreezePanel({ scenarioId }: { scenarioId: string }) {
   const [operation, setOperation] = useState<"freeze" | "recover" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [requiresPreview, setRequiresPreview] = useState(false);
+  const [academicReviewHash, setAcademicReviewHash] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
 
   function finish(
@@ -155,6 +156,7 @@ export default function FreezePanel({ scenarioId }: { scenarioId: string }) {
           scenarioId,
           requestId: crypto.randomUUID(),
           expectedInputHash: snapshot.inputHash,
+          ...(academicReviewHash === snapshot.inputHash ? { confirmAcademicBasemap: true } : {}),
         });
         setPending(request);
       } catch {
@@ -253,6 +255,16 @@ export default function FreezePanel({ scenarioId }: { scenarioId: string }) {
         </p>
       )}
       {snapshot && <BenchmarkSnapshot preview snapshot={snapshot} />}
+      {snapshot && (
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" checked={academicReviewHash === snapshot.inputHash}
+            disabled={!!operation || !!pending || !!saved || requiresPreview}
+            onChange={(event) => setAcademicReviewHash(event.target.checked ? snapshot.inputHash : null)} />
+          Saya telah memeriksa depot dan seluruh tujuan. Data ini hanya
+          memakai titik akademik non-sensitif. Peta jalan dapat dimuat otomatis
+          jika seluruh titik cocok dengan sumber dan area yang telah ditinjau.
+        </label>
+      )}
       {raw !== undefined && raw !== null && !pending && (
         <p role="alert">
           Data pemulihan tidak dapat dibaca. Penyimpanan belum dapat dimulai.
@@ -286,6 +298,7 @@ export default function FreezePanel({ scenarioId }: { scenarioId: string }) {
           variant="outline"
           disabled={!preview.result || !!operation}
           onClick={() => {
+            setAcademicReviewHash(null);
             setRequiresPreview(false);
             setError(null);
             preview.refresh();

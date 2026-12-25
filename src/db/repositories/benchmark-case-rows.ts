@@ -1,3 +1,4 @@
+import { storedAcademicBasemap } from "@/domain/academic-basemap";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import {
@@ -179,6 +180,7 @@ function decodeStored(raw: unknown, key: BenchmarkCaseKey) {
     previous = sourceId;
   }
 
+  const evidence = storedAcademicBasemap.safeParse(header.scenario.academicBasemap);
   const snapshot = buildBenchmarkInput({
     scenario: {
       ...header.scenario,
@@ -195,6 +197,7 @@ function decodeStored(raw: unknown, key: BenchmarkCaseKey) {
     provenance: {
       benchmarkCaseId: header.id,
       frozenAt: header.frozenAt,
+      ...(evidence.success ? { academicBasemap: evidence.data } : {}),
       ...(header.gitCommitSha ? { gitCommitSha: header.gitCommitSha } : {}),
     },
   });

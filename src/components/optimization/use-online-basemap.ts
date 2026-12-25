@@ -5,7 +5,7 @@ import { createBasemapPermitSession } from "./basemap-permit-session";
 import { fetchBenchmark } from "@/components/benchmark-cases/benchmark-client";
 import { basemapPermitResponse } from "@/domain/basemap-policy";
 
-export function useOnlineBasemap(endpoint: string, eligibleVersion: number | null) {
+export function useOnlineBasemap(endpoint: string, eligibleVersion: number | null, automatic = false) {
   const eligible = eligibleVersion !== null && eligibleVersion > 0;
   const [status, setStatus] = useState<"offline" | "loading" | "ready" | "unavailable">("offline");
   const [online, setOnline] = useState(false);
@@ -27,7 +27,7 @@ export function useOnlineBasemap(endpoint: string, eligibleVersion: number | nul
     setStatus(failed ? "unavailable" : "offline");
   }, [invalidate]);
 
-  const revalidate = useCallback(async () => {
+  const revalidate = useCallback(async function requestPermit() {
     if (!eligible || !optedIn.current || document.visibilityState === "hidden") return;
     invalidate();
     setOnline(false);
@@ -50,22 +50,26 @@ export function useOnlineBasemap(endpoint: string, eligibleVersion: number | nul
         return;
       }
       setOnline(true);
-      timer.current = setTimeout(() => stop(), Math.max(0, session.current.remainingMs));
+      timer.current = setTimeout(() => { if (automatic) void requestPermit(); else stop(); }, Math.max(0, session.current.remainingMs));
     } catch {
       if (!controller.signal.aborted && request.current === controller) stop(true);
     } finally {
       if (request.current === controller) request.current = null;
     }
-  }, [eligible, eligibleVersion, endpoint, invalidate, stop]);
+  }, [automatic, eligible, eligibleVersion, endpoint, invalidate, stop]);
 
   useLayoutEffect(() => {
     return () => {
       optedIn.current = false;
       invalidate();
     };
-  }, [invalidate]);
+  }, [automatic, eligibleVersion, endpoint, invalidate]);
 
   useEffect(() => {
+    if (automatic && eligible) {
+      optedIn.current = true;
+      void revalidate();
+    }
     const resume = () => { if (!request.current) void revalidate(); };
     const pageShow = () => {
       invalidate();
@@ -91,7 +95,7 @@ export function useOnlineBasemap(endpoint: string, eligibleVersion: number | nul
       window.removeEventListener("pagehide", suspend);
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [invalidate, revalidate]);
+  }, [automatic, eligible, invalidate, revalidate]);
 
   return {
     online,

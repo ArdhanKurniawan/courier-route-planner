@@ -190,7 +190,12 @@ async function insertCase(
     .values({
       requestId,
       scenarioId: BigInt(snapshot.scenario.id),
-      scenarioSnapshot: snapshot.scenario,
+      scenarioSnapshot: {
+          ...snapshot.scenario,
+          ...(snapshot.provenance.academicBasemap ? {
+            academicBasemap: snapshot.provenance.academicBasemap,
+          } : {}),
+        },
       configuredCustomerCount: snapshot.configuredCustomerCount,
       actualOrderCount: snapshot.actualOrderCount,
       pointCount: snapshot.pointCount,

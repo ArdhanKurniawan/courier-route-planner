@@ -248,3 +248,34 @@ it("does not dispatch when a one-shot permit has already been consumed", async (
   expect((await (await post()).json()).data.reason).toBe("QUOTA_UNAVAILABLE");
   expect(f.route).not.toHaveBeenCalled();
 });
+
+it.each(["eligible", "off", "legacy", "other origin"] as const)(
+  "limits automatic academic tiles to the verified origin and evidence (%s)",
+  async (state) => {
+    const bounds = { south: -8, west: 109, north: -6, east: 111 };
+    const points = [
+      { kind: "depot", latitude: -7, longitude: 110 },
+      { kind: "order", latitude: -7.5, longitude: 110.5 },
+    ];
+    vi.stubEnv("OSM_ACADEMIC_BASEMAP", state === "off" ? "0" : "1");
+    vi.stubEnv("OSM_ACADEMIC_SOURCES", JSON.stringify([{ version: "fixture-1", bounds, points }]));
+    try {
+      f.read.mockResolvedValue({ view, snapshot, benchmark: {
+        inputHash: identity.inputHash,
+        nodes: points.map((point) => ({ ...point, address: null })),
+        provenance: state === "legacy" ? {} : {
+          academicBasemap: { version: "fixture-1", bounds, inputHash: identity.inputHash },
+        },
+      } });
+      const url = state === "other origin" ? "https://other.example" : origin;
+      const response = await GET(new Request(url + "/visualization"), {
+        params: Promise.resolve({ id: "1", requestId }),
+      });
+      expect((await response.json()).data.academicBasemap).toEqual(state === "eligible" ? bounds : undefined);
+      expect(f.route).not.toHaveBeenCalled();
+      expect(f.reserve).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  },
+);
