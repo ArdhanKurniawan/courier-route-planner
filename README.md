@@ -1,4 +1,27 @@
-# Courier Route Planner — Engineering & Research Documentation Pack
+# Courier Route Planner
+
+Courier Route Planner is a web administration application built for an academic study of parcel-delivery route sequencing. It helps an administrator plan a round trip that starts at one depot, visits every assigned stop once, and returns to the depot.
+
+Given the same stops and road-distance inputs, the app compares a **Nearest Neighbor (NN)** baseline with **Hybrid Nearest Neighbor + 2-Opt**. Keeping the inputs fixed makes the comparison repeatable and helps explain how much the heuristic changes the route distance for a given scenario.
+
+## What the application does
+
+- Manage depots, coordinate-based orders, and delivery scenarios in an authenticated admin interface. Preview synthetic orders for demonstrations.
+- Freeze a scenario as a Benchmark Case and use a stored, directed road-distance matrix to compare both tours on the same inputs.
+- View saved results with route distance, distance savings, computation time, and route validity. Visualize both tours in Leaflet, with optional road geometry and an OpenStreetMap basemap for eligible academic snapshots.
+- Inspect stored formal experiment batches and export attempt data as CSV when batches are available. Formal benchmarks run separately in a controlled research environment.
+
+**Workflow** — Prepare a scenario → freeze its stops → select a road-distance matrix → compare NN and Hybrid NN + 2-Opt → review the metrics and maps.
+
+**Stack** — Next.js, React, TypeScript, Tailwind CSS, TailAdmin Free, TiDB Cloud, Drizzle ORM, Leaflet, OpenStreetMap, and JustRouting. The repository uses GitHub Actions for checks and Vercel for deployment.
+
+**Scope and limits** — This is a single-depot planning tool for noncommercial academic use. Live courier tracking is out of scope. Hybrid NN + 2-Opt is a heuristic, so a globally shortest route is not guaranteed. Road-network requests depend on provider eligibility and quotas. [Ant Colony Optimization (ACO)](https://github.com/ArdhanKurniawan/courier-route-planner/issues/75) is future work.
+
+[Public dashboard (admin tools require sign-in)](https://courier-route-planner.vercel.app/) · [Engineering guide](MASTER_GUIDE.md) · [Algorithm specification](docs/33_ALGORITHM_SPECIFICATION.md) · [Distance matrix contract](docs/34_OSRM_DISTANCE_CONTRACT.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+## Engineering & Research Documentation Pack
+
+The dated snapshots below record engineering and research milestones.
 
 **Historical promotion evidence 2026-10-11:** [PR #20 closure](docs/proses/phase-0/0d/PHASE_0D_MAIN_FOUNDATION_PROMOTION_REPORT.md); current-candidate PR Quality and post-merge main Quality PASS. Vercel NOT integrated; public Production/Preview NOT deployed; Phase 0D/Gate 1 OPEN.
 
